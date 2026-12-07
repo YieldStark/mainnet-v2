@@ -1,0 +1,27 @@
+name: Database check
+
+# Queries the production database once a day through the app. The activity is
+# meant to stop the Supabase free-tier project from being paused, and a failed
+# run is the alert that the database is unreachable.
+#
+# GitHub runs schedules only from the default branch.
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # daily, 13:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Query the database
+        run: |
+          curl --fail --silent --show-error --output /dev/null --max-time 60 \
+            --retry 5 --retry-delay 20 --retry-all-errors \
+            "https://${PRODUCTION_DOMAIN}/api/test-db"
+        env:
+          PRODUCTION_DOMAIN: ${{ vars.PRODUCTION_DOMAIN || 'app.yieldstark.xyz' }}
