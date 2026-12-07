@@ -7,6 +7,7 @@
 import { uint256 } from "starknet";
 import { createRpcProvider } from "../utils/rpcProvider";
 import { approveToken, checkAllowance } from "../utils/tokenApproval";
+import { waitForSuccess } from "../utils/waitForSuccess";
 
 function parseUint256OrFelt(arr: string[]): bigint {
   if (arr.length >= 2) return uint256.uint256ToBN({ low: arr[0], high: arr[1] });
@@ -129,7 +130,8 @@ export interface TrovesStrategy {
   contract: { name: string; address: string }[];
   /** Legacy API shape; live API may only populate `contract` with Vault. */
   contractDetails?: { name: string; address: string }[];
-  tvlUsd: number;
+  /** null when only the bundled fallback is available. */
+  tvlUsd: number | null;
   status?: { number: number; value: string };
   riskFactor?: number;
   logos?: string[];
@@ -171,6 +173,11 @@ export const TROVES_WBTC_USDC_STRATEGY_IDS = [
   "ekubo_cl_wbtcusdc",     // Ekubo WBTC/USDC.e
 ] as const;
 
+/** The bundled copy is for names and addresses; its figures are out of date. */
+export function withoutFigures(strategies: TrovesStrategy[]): TrovesStrategy[] {
+  return strategies.map((s) => ({ ...s, apy: null, apySplit: undefined, tvlUsd: null }));
+}
+
 /**
  * Fetch strategies from Troves API with fallback to local JSON.
  */
@@ -188,7 +195,7 @@ export async function fetchTrovesStrategies(
     console.warn("Troves API fetch failed, using fallback:", e);
   }
   if (Array.isArray(fallbackStrategies) && fallbackStrategies.length > 0) {
-    return fallbackStrategies;
+    return withoutFigures(fallbackStrategies);
   }
   return [];
 }
@@ -245,7 +252,7 @@ export async function depositToTrovesVault(
       vaultAddress,
       amount0
     );
-    await account.waitForTransaction(txHash0, APPROVAL_WAIT_OPTIONS);
+    await waitForSuccess(account, txHash0, APPROVAL_WAIT_OPTIONS);
   }
 
   // 2. Approve token1 (exact amount)
@@ -263,7 +270,7 @@ export async function depositToTrovesVault(
       vaultAddress,
       amount1
     );
-    await account.waitForTransaction(txHash1, APPROVAL_WAIT_OPTIONS);
+    await waitForSuccess(account, txHash1, APPROVAL_WAIT_OPTIONS);
   }
 
   // 3. Give the wallet time to show the next popup, and tell the user to check it

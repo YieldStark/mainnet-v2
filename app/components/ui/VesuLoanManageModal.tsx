@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useState } from "react";
 import { X } from "lucide-react";
 
@@ -46,6 +47,7 @@ export default function VesuLoanManageModal({
       setAmount("");
       onClose();
     } catch (err) {
+      toast.dismiss(); // the handler's "Submitting…" toast
       setError(err instanceof Error ? err.message : "Transaction failed");
     } finally {
       setIsProcessing(false);

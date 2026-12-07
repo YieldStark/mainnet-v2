@@ -32,11 +32,6 @@ interface PositionCard {
 }
 
 /** Parse apy string e.g. "5.00%" to number */
-function parseApyPercent(apy: string): number {
-  const s = (apy || '').replace(/%/g, '').trim()
-  return parseFloat(s) || 0
-}
-
 function formatUsd(usd: number): string {
   if (usd >= 1e6) return `$${(usd / 1e6).toFixed(2)}M`
   if (usd >= 1e3) return `$${(usd / 1e3).toFixed(2)}K`
@@ -72,26 +67,22 @@ const CurrentPositions = () => {
     let totalTvl = 0
     let sum = 0
     vesuPools.forEach((pool) => {
-      const tvl = parseFloat((pool.tvl || '').replace(/[$,MK]/g, '')) || 0
-      const mult = pool.tvl?.endsWith('M') ? 1e6 : pool.tvl?.endsWith('K') ? 1e3 : 1
-      const tvlNum = tvl * mult
-      const apy = parseApyPercent(pool.apy)
-      totalTvl += tvlNum
-      sum += tvlNum * apy
+      if (pool.apyPct === null || pool.tvlUsd === null) return
+      totalTvl += pool.tvlUsd
+      sum += pool.tvlUsd * pool.apyPct
     })
-    return totalTvl > 0 ? sum / totalTvl : 0
+    return totalTvl > 0 ? sum / totalTvl : null
   }, [vesuPools])
 
   const ekuboWeightedApy = useMemo(() => {
     let totalTvl = 0
     let sum = 0
     trovesWbtcStrategies.forEach((s) => {
-      const tvl = s.tvlUsd ?? 0
-      const apy = s.apy != null ? s.apy * 100 : 0
-      totalTvl += tvl
-      sum += tvl * apy
+      if (s.apy == null || s.tvlUsd == null) return
+      totalTvl += s.tvlUsd
+      sum += s.tvlUsd * s.apy * 100
     })
-    return totalTvl > 0 ? sum / totalTvl : 0
+    return totalTvl > 0 ? sum / totalTvl : null
   }, [trovesWbtcStrategies])
 
   useEffect(() => {
@@ -143,7 +134,7 @@ const CurrentPositions = () => {
                 getTrovesVaultTotalSupply(rpcUrl, vaultAddr),
                 getTrovesVaultTotalAssets(rpcUrl, vaultAddr),
               ])
-              if (totalSupply > 0n && strategy.tvlUsd > 0) {
+              if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
                 const ratio = Number(shareBalance) / Number(totalSupply)
                 ekuboUsd += ratio * strategy.tvlUsd
               }
@@ -173,7 +164,7 @@ const CurrentPositions = () => {
       {
         protocol: 'Vesu',
         userPositionUsd: userVesuUsd,
-        apyDisplay: `${vesuWeightedApy.toFixed(2)}%`,
+        apyDisplay: vesuWeightedApy === null ? '—' : `${vesuWeightedApy.toFixed(2)}%`,
         chartData: uptrendChartData(userVesuUsd),
         logoPath: '/supported_platforms/vesu_brand.png',
         chartColor: '#97FCE4',
@@ -182,7 +173,7 @@ const CurrentPositions = () => {
       {
         protocol: 'Ekubo',
         userPositionUsd: userEkuboUsd,
-        apyDisplay: `${ekuboWeightedApy.toFixed(2)}%`,
+        apyDisplay: ekuboWeightedApy === null ? '—' : `${ekuboWeightedApy.toFixed(2)}%`,
         chartData: uptrendChartData(userEkuboUsd),
         logoPath: '/supported_platforms/ekubo.png',
         chartColor: '#8B5CF6',
