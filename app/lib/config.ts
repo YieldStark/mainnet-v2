@@ -1,19 +1,10 @@
-// Available Mainnet RPC Providers
-export const RPC_PROVIDERS = {
-  LAVA: 'https://rpc.starknet.lava.build',
-  INFURA: 'https://starknet-mainnet.infura.io/v3/public',
-  DRPC: 'https://starknet.drpc.org',
-  NETHERMIND: 'https://free-rpc.nethermind.io/mainnet-juno',
-  BLAST: 'https://starknet-mainnet.public.blastapi.io', // DEPRECATED: Service shut down
-  ALCHEMY: 'https://starknet-mainnet.g.alchemy.com/v2/demo', // Replace 'demo' with your API key
-} as const;
+import { DEFAULT_RPC_URL } from './utils/rpcEndpoints'
 
-// Default mainnet RPC: Lava (fast public endpoint)
-const getMainnetRpcUrl = () => RPC_PROVIDERS.LAVA;
+export { RPC_PROVIDERS } from './utils/rpcEndpoints'
 
 // Starknet Configuration - This will be dynamically set based on network selection
 export const STARKNET_CONFIG = {
-  RPC_URL: getMainnetRpcUrl(),
+  RPC_URL: DEFAULT_RPC_URL,
   CHAIN_ID: '0x534e5f4d41494e', // Starknet Mainnet
   EXPLORER_URL: 'https://voyager.online',
 }
