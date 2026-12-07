@@ -1,5 +1,5 @@
 import { RpcProvider, type RpcProviderOptions } from 'starknet'
-import { RPC_PROVIDERS } from '~/lib/config'
+import { DEFAULT_RPC_URL } from './rpcEndpoints'
 
 /**
  * starknet.js 10 dropped RPC 0.8.x channels. @starknet-react/core's
@@ -9,7 +9,7 @@ import { RPC_PROVIDERS } from '~/lib/config'
 export const RPC_SPEC_VERSION = '0.9.0' as const
 
 export function rpcProviderOptions(
-  nodeUrl: string = RPC_PROVIDERS.LAVA
+  nodeUrl: string = DEFAULT_RPC_URL
 ): RpcProviderOptions {
   return {
     nodeUrl,

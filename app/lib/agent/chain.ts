@@ -1,8 +1,7 @@
 // Read-only Starknet calls. The RPC URL comes from the server only, never
 // from the caller.
 import { hash, num, uint256 } from "starknet";
-
-const DEFAULT_RPC = "https://starknet-rpc.publicnode.com";
+import { DEFAULT_RPC_URL } from "~/lib/utils/rpcEndpoints";
 
 export type ReadContract = (
   contractAddress: string,
@@ -11,7 +10,7 @@ export type ReadContract = (
 ) => Promise<string[]>;
 
 export const readContract: ReadContract = async (contractAddress, entrypoint, calldata) => {
-  const res = await fetch(process.env.STARKNET_RPC_URL || DEFAULT_RPC, {
+  const res = await fetch(process.env.STARKNET_RPC_URL || DEFAULT_RPC_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(15_000),

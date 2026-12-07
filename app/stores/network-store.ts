@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { mainnet } from '@starknet-react/chains'
 import type { Chain } from '@starknet-react/chains'
+import { RPC_PROVIDERS } from '~/lib/utils/rpcEndpoints'
 
 export interface NetworkConfig {
   id: string
@@ -12,37 +13,38 @@ export interface NetworkConfig {
   isTestnet: boolean
 }
 
-const LAVA_RPC_URL = 'https://rpc.starknet.lava.build'
-const INFURA_RPC_URL = 'https://starknet-mainnet.infura.io/v3/public'
-const DRPC_RPC_URL = 'https://starknet.drpc.org'
-const NETHERMIND_RPC_URL = 'https://free-rpc.nethermind.io/mainnet-juno'
-
 export const SUPPORTED_NETWORKS: NetworkConfig[] = [
   {
-    id: 'mainnet-lava',
-    name: 'Starknet Mainnet (Lava)',
+    id: 'mainnet-publicnode',
+    name: 'Starknet Mainnet (PublicNode)',
     chain: mainnet,
-    rpcUrl: LAVA_RPC_URL,
+    rpcUrl: RPC_PROVIDERS.PUBLICNODE,
     explorerUrl: 'https://voyager.online',
     isTestnet: false,
   },
   {
-    id: 'mainnet-nethermind',
-    name: 'Starknet Mainnet (Nethermind)',
+    id: 'mainnet-zan',
+    name: 'Starknet Mainnet (ZAN)',
     chain: mainnet,
-    rpcUrl: NETHERMIND_RPC_URL,
-    explorerUrl: 'https://voyager.online',
-    isTestnet: false,
-  },
-  {
-    id: 'mainnet-drpc',
-    name: 'Starknet Mainnet (dRPC)',
-    chain: mainnet,
-    rpcUrl: DRPC_RPC_URL,
+    rpcUrl: RPC_PROVIDERS.ZAN,
     explorerUrl: 'https://voyager.online',
     isTestnet: false,
   },
 ]
+
+/**
+ * Saved settings carry a copy of the endpoint URL, so always replace them with
+ * the current definition. Retired endpoints fall back to the default.
+ */
+export function migrateNetworkState(persisted: unknown) {
+  const savedId = (persisted as { currentNetwork?: { id?: string } } | undefined)
+    ?.currentNetwork?.id
+  return {
+    currentNetwork:
+      SUPPORTED_NETWORKS.find((network) => network.id === savedId) ??
+      SUPPORTED_NETWORKS[0],
+  }
+}
 
 interface NetworkStore {
   currentNetwork: NetworkConfig
@@ -72,30 +74,13 @@ export const useNetworkStore = create<NetworkStore>()(
     }),
     {
       name: 'network-storage',
-      version: 3,
-      partialize: (state) => ({ currentNetwork: state.currentNetwork }),
-      migrate: (persistedState) => {
-        const state = persistedState as { currentNetwork?: NetworkConfig }
-        const rpc = state?.currentNetwork?.rpcUrl ?? ''
-        const isOldRpc =
-          rpc.includes('blastapi.io') ||
-          rpc.includes('alchemy.com') ||
-          rpc.includes('nethermind.io')
-        const isOldMainnetId =
-          state?.currentNetwork?.id === 'mainnet' ||
-          state?.currentNetwork?.id === 'mainnet-nethermind' ||
-          state?.currentNetwork?.id === 'mainnet-blast'
-        if (isOldRpc || isOldMainnetId) {
-          const mainnetLava = SUPPORTED_NETWORKS[0] // Now Lava RPC
-          return {
-            ...state,
-            currentNetwork: isOldRpc
-              ? { ...state.currentNetwork, rpcUrl: LAVA_RPC_URL, id: mainnetLava.id, name: mainnetLava.name }
-              : mainnetLava,
-          }
-        }
-        return state
-      },
+      version: 4,
+      // Save the id only. The full config holds a BigInt chain id, which
+      // JSON.stringify rejects, so nothing would be written.
+      partialize: (state) => ({ currentNetwork: { id: state.currentNetwork.id } }),
+      migrate: migrateNetworkState,
+      // Runs on every load: rebuild the full config from the saved id.
+      merge: (persisted, current) => ({ ...current, ...migrateNetworkState(persisted) }),
     }
   )
 )
