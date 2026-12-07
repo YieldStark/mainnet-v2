@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import {
   fetchTrovesStrategies,
   getTrovesWbtcUsdcStrategies,
+  withoutFigures,
   type TrovesStrategy,
 } from "~/lib/services/troves";
 
@@ -30,7 +31,7 @@ export function useTrovesStrategies() {
         console.error("useTrovesStrategies:", err);
         if (isMounted) {
           setError(err instanceof Error ? err.message : "Failed to load strategies");
-          setStrategies(getTrovesWbtcUsdcStrategies(fallbackStrategies));
+          setStrategies(withoutFigures(getTrovesWbtcUsdcStrategies(fallbackStrategies)));
         }
       } finally {
         if (isMounted) setIsLoading(false);

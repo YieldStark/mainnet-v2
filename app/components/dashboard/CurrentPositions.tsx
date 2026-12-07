@@ -78,12 +78,11 @@ const CurrentPositions = () => {
     let totalTvl = 0
     let sum = 0
     trovesWbtcStrategies.forEach((s) => {
-      const tvl = s.tvlUsd ?? 0
-      const apy = s.apy != null ? s.apy * 100 : 0
-      totalTvl += tvl
-      sum += tvl * apy
+      if (s.apy == null || s.tvlUsd == null) return
+      totalTvl += s.tvlUsd
+      sum += s.tvlUsd * s.apy * 100
     })
-    return totalTvl > 0 ? sum / totalTvl : 0
+    return totalTvl > 0 ? sum / totalTvl : null
   }, [trovesWbtcStrategies])
 
   useEffect(() => {
@@ -135,7 +134,7 @@ const CurrentPositions = () => {
                 getTrovesVaultTotalSupply(rpcUrl, vaultAddr),
                 getTrovesVaultTotalAssets(rpcUrl, vaultAddr),
               ])
-              if (totalSupply > 0n && strategy.tvlUsd > 0) {
+              if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
                 const ratio = Number(shareBalance) / Number(totalSupply)
                 ekuboUsd += ratio * strategy.tvlUsd
               }
@@ -174,7 +173,7 @@ const CurrentPositions = () => {
       {
         protocol: 'Ekubo',
         userPositionUsd: userEkuboUsd,
-        apyDisplay: `${ekuboWeightedApy.toFixed(2)}%`,
+        apyDisplay: ekuboWeightedApy === null ? '—' : `${ekuboWeightedApy.toFixed(2)}%`,
         chartData: uptrendChartData(userEkuboUsd),
         logoPath: '/supported_platforms/ekubo.png',
         chartColor: '#8B5CF6',

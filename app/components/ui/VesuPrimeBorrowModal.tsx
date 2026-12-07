@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { VesuPairCollateralOption, VesuPoolPairSnapshot } from "~/lib/services/vesu";
@@ -141,6 +142,7 @@ export default function VesuPrimeBorrowModal({
       setBorrowAmount("");
       onClose();
     } catch (err) {
+      toast.dismiss(); // the handler's "Submitting…" toast
       const rawMessage = err instanceof Error ? err.message : "Borrow transaction failed";
       if (rawMessage.includes("dusty-collateral-balance")) {
         setError(

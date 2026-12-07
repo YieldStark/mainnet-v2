@@ -130,7 +130,8 @@ export interface TrovesStrategy {
   contract: { name: string; address: string }[];
   /** Legacy API shape; live API may only populate `contract` with Vault. */
   contractDetails?: { name: string; address: string }[];
-  tvlUsd: number;
+  /** null when only the bundled fallback is available. */
+  tvlUsd: number | null;
   status?: { number: number; value: string };
   riskFactor?: number;
   logos?: string[];
@@ -172,6 +173,11 @@ export const TROVES_WBTC_USDC_STRATEGY_IDS = [
   "ekubo_cl_wbtcusdc",     // Ekubo WBTC/USDC.e
 ] as const;
 
+/** The bundled copy is for names and addresses; its figures are out of date. */
+export function withoutFigures(strategies: TrovesStrategy[]): TrovesStrategy[] {
+  return strategies.map((s) => ({ ...s, apy: null, apySplit: undefined, tvlUsd: null }));
+}
+
 /**
  * Fetch strategies from Troves API with fallback to local JSON.
  */
@@ -189,7 +195,7 @@ export async function fetchTrovesStrategies(
     console.warn("Troves API fetch failed, using fallback:", e);
   }
   if (Array.isArray(fallbackStrategies) && fallbackStrategies.length > 0) {
-    return fallbackStrategies;
+    return withoutFigures(fallbackStrategies);
   }
   return [];
 }

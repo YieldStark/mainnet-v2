@@ -43,7 +43,7 @@ import {
 } from "~/lib/services/strk20";
 import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import type { TrovesPosition } from "~/components/dashboard/TrovesPositions";
-import { waitForSuccess } from "~/lib/utils/waitForSuccess";
+import { confirmSubmitted, waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 // USDC.e (bridged) for Troves WBTC/USDC.e strategy
 const USDC_E_ADDRESS = "0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8";
@@ -281,6 +281,10 @@ export default function YieldPage() {
         assets: amountBigInt,
         userAddress,
       });
+      const status = await confirmSubmitted(account, depositTxHash).catch((error) => {
+        toast.error(error.message, { id: "deposit-status" });
+        throw error;
+      });
       toast.success(
         <a
           href={`${currentNetwork.explorerUrl}/tx/${depositTxHash}`}
@@ -299,7 +303,7 @@ export default function YieldPage() {
         amount,
         from: address,
         to: pool.vTokenAddress,
-        status: "success",
+        status,
         blockNumber: 0,
         contractLabel: `${pool.name} (private)`,
       });
@@ -649,6 +653,10 @@ export default function YieldPage() {
         assets: amountBigInt,
         userAddress: address,
       });
+      const status = await confirmSubmitted(account, withdrawTxHash).catch((error) => {
+        toast.error(error.message, { id: "withdraw-status" });
+        throw error;
+      });
       toast.success(
         <a
           href={`${currentNetwork.explorerUrl}/tx/${withdrawTxHash}`}
@@ -667,7 +675,7 @@ export default function YieldPage() {
         amount,
         from: address,
         to: pool.assetAddress,
-        status: "success",
+        status,
         blockNumber: 0,
         contractLabel: `${pool.name} (private)`,
       });
@@ -1101,7 +1109,7 @@ export default function YieldPage() {
                 <div className="flex items-center justify-between text-sm text-gray-400 mb-4 pb-4 border-b border-gray-800">
                   <span>TVL</span>
                   <span className="text-white">
-                    ${s.tvlUsd >= 1e6 ? `${(s.tvlUsd / 1e6).toFixed(2)}M` : s.tvlUsd.toLocaleString()}
+                    {s.tvlUsd == null ? "—" : s.tvlUsd >= 1e6 ? `$${(s.tvlUsd / 1e6).toFixed(2)}M` : `$${s.tvlUsd.toLocaleString()}`}
                   </span>
                 </div>
                 <button

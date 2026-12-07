@@ -1,7 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { VESU_LENDING_POOLS } from "~/lib/services/vesu";
 import { toPoolStats } from "~/lib/services/vesuPoolDataRPC";
-import { waitForSuccess } from "~/lib/utils/waitForSuccess";
+import { confirmSubmitted, waitForSuccess } from "~/lib/utils/waitForSuccess";
+import { fetchTrovesStrategies } from "~/lib/services/troves";
 
 const e18 = (v: string) => ({ value: v, decimals: 18 });
 const market = {
@@ -46,4 +47,21 @@ test("a reverted transaction throws; a successful one returns its receipt", asyn
   const ok = account({ execution_status: "SUCCEEDED" });
   await expect(waitForSuccess(ok, "0x2", { retries: 1 })).resolves.toEqual({ execution_status: "SUCCEEDED" });
   expect(ok.waitForTransaction).toHaveBeenCalledWith("0x2", { retries: 1 });
+});
+
+test("a submitted transaction is success, pending or a thrown revert", async () => {
+  const account = (impl: () => Promise<unknown>) => ({ waitForTransaction: vi.fn(impl) });
+  await expect(confirmSubmitted(account(async () => ({ execution_status: "SUCCEEDED" })), "0x1")).resolves.toBe("success");
+  await expect(
+    confirmSubmitted(account(async () => { throw new Error("waitForTransaction timed-out"); }), "0x1")
+  ).resolves.toBe("pending");
+  await expect(confirmSubmitted(account(async () => ({ execution_status: "REVERTED" })), "0x1")).rejects.toThrow(/reverted/);
+});
+
+test("the Troves fallback shows no figures", async () => {
+  vi.stubGlobal("fetch", async () => new Response("down", { status: 500 }));
+  const stale = { id: "x", apy: 0.62, tvlUsd: 432_000, contract: [] } as never;
+  const [strategy] = await fetchTrovesStrategies([stale]);
+  expect([strategy.apy, strategy.tvlUsd]).toEqual([null, null]);
+  vi.unstubAllGlobals();
 });

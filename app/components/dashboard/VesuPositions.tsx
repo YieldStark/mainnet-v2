@@ -28,9 +28,12 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
   const address = useWalletStore((state) => state.vaultAddress);
   const currentNetwork = useNetworkStore((state) => state.currentNetwork);
   const { poolsData } = useVesuPoolData();
-  const liveApy = (pool: VesuPool) =>
-    poolsData.find((p) => p.vTokenAddress.toLowerCase() === pool.vTokenAddress.toLowerCase())
-      ?.apy ?? pool.apy;
+  const withLiveData = (pool: VesuPool): VesuPool => {
+    const live = poolsData.find(
+      (p) => p.vTokenAddress.toLowerCase() === pool.vTokenAddress.toLowerCase()
+    );
+    return live ? { ...pool, apy: live.apy, tvl: live.tvl } : pool;
+  };
 
   useEffect(() => {
     const fetchPositions = async () => {
@@ -209,7 +212,7 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
               <div className="text-right">
                 <div className="text-[#97FCE4] font-medium flex items-center gap-1">
                   <TrendingUp size={14} />
-                  {liveApy(position.pool)}
+                  {withLiveData(position.pool).apy}
                 </div>
               </div>
             </div>
@@ -233,14 +236,14 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
             {onManagePosition && (
               <div className="flex gap-2">
                 <button
-                  onClick={() => onManagePosition({ ...position.pool, apy: liveApy(position.pool) }, "deposit")}
+                  onClick={() => onManagePosition(withLiveData(position.pool), "deposit")}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-[#97FCE4]/10 text-[#97FCE4] rounded-xl hover:bg-[#97FCE4]/20 transition-colors text-sm font-medium"
                 >
                   <Plus size={16} />
                   Add More
                 </button>
                 <button
-                  onClick={() => onManagePosition({ ...position.pool, apy: liveApy(position.pool) }, "withdraw")}
+                  onClick={() => onManagePosition(withLiveData(position.pool), "withdraw")}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-gray-800 text-white rounded-xl hover:bg-gray-700 transition-colors text-sm font-medium"
                 >
                   <Minus size={16} />

@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useState } from "react";
 import { X } from "lucide-react";
 
@@ -115,6 +116,7 @@ export default function VesuBorrowModal({
       setBorrowAmount("");
       onClose();
     } catch (err) {
+      toast.dismiss(); // the handler's "Submitting…" toast
       const rawMessage = err instanceof Error ? err.message : "Borrow transaction failed";
       if (rawMessage.includes("dusty-debt-balance")) {
         setError(
