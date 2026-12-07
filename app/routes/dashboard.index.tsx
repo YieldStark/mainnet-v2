@@ -17,6 +17,7 @@ import PrivateTransferModal from "~/components/ui/PrivateTransferModal";
 import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
 import { parseUnits } from "~/lib/utils/parseUnits";
+import { waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "Dashboard - YieldStark" }];
@@ -108,7 +109,7 @@ export default function DashboardPage() {
 
       // Wait for transaction confirmation
       try {
-        await account.waitForTransaction(transaction_hash, {
+        await waitForSuccess(account, transaction_hash, {
           retryInterval: 5000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000, // 3 minutes

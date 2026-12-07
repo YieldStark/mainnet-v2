@@ -7,6 +7,7 @@
 import { uint256 } from "starknet";
 import { createRpcProvider } from "../utils/rpcProvider";
 import { approveToken, checkAllowance } from "../utils/tokenApproval";
+import { waitForSuccess } from "../utils/waitForSuccess";
 
 function parseUint256OrFelt(arr: string[]): bigint {
   if (arr.length >= 2) return uint256.uint256ToBN({ low: arr[0], high: arr[1] });
@@ -245,7 +246,7 @@ export async function depositToTrovesVault(
       vaultAddress,
       amount0
     );
-    await account.waitForTransaction(txHash0, APPROVAL_WAIT_OPTIONS);
+    await waitForSuccess(account, txHash0, APPROVAL_WAIT_OPTIONS);
   }
 
   // 2. Approve token1 (exact amount)
@@ -263,7 +264,7 @@ export async function depositToTrovesVault(
       vaultAddress,
       amount1
     );
-    await account.waitForTransaction(txHash1, APPROVAL_WAIT_OPTIONS);
+    await waitForSuccess(account, txHash1, APPROVAL_WAIT_OPTIONS);
   }
 
   // 3. Give the wallet time to show the next popup, and tell the user to check it

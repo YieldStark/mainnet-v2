@@ -43,6 +43,7 @@ import {
 } from "~/lib/services/strk20";
 import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import type { TrovesPosition } from "~/components/dashboard/TrovesPositions";
+import { waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 // USDC.e (bridged) for Troves WBTC/USDC.e strategy
 const USDC_E_ADDRESS = "0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8";
@@ -207,16 +208,11 @@ export default function YieldPage() {
   // Merge static pool config with dynamic data
   const getEnrichedPools = () => {
     return VESU_LENDING_POOLS.map((pool) => {
-      // Match on vToken first (pools can share a pool address, e.g. Re7 xBTC),
-      // then fall back to pool address for older single-market entries.
-      const liveData =
-        poolsData.find(
-          (p) =>
-            pool.vTokenAddress.toLowerCase() === p.vTokenAddress.toLowerCase()
-        ) ||
-        poolsData.find(
-          (p) => pool.poolAddress.toLowerCase() === p.poolAddress.toLowerCase()
-        );
+      // Match on vToken only: pools share addresses (e.g. Re7 xBTC), and
+      // another market's numbers are worse than none.
+      const liveData = poolsData.find(
+        (p) => pool.vTokenAddress.toLowerCase() === p.vTokenAddress.toLowerCase()
+      );
       
       return {
         ...pool,
@@ -396,7 +392,7 @@ export default function YieldPage() {
         
         // Wait for approval transaction (with longer timeout)
         try {
-          await account.waitForTransaction(approveTxHash, {
+          await waitForSuccess(account, approveTxHash, {
             retryInterval: 3000,
             successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
             timeout: 180000, // 3 minutes timeout
@@ -483,7 +479,7 @@ export default function YieldPage() {
 
       // Wait for deposit transaction (with longer timeout and better error handling)
       try {
-        await account.waitForTransaction(depositTxHash, {
+        await waitForSuccess(account, depositTxHash, {
           retryInterval: 5000, // Check every 5 seconds
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000, // 3 minutes timeout
@@ -720,7 +716,7 @@ export default function YieldPage() {
 
       // Wait for withdraw transaction (with longer timeout and better error handling)
       try {
-        await account.waitForTransaction(withdrawTxHash, {
+        await waitForSuccess(account, withdrawTxHash, {
           retryInterval: 5000, // Check every 5 seconds
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000, // 3 minutes timeout
@@ -905,7 +901,7 @@ export default function YieldPage() {
         }
       );
       toast.loading("Waiting for confirmation…", { id: "troves-deposit" });
-      await account.waitForTransaction(txHash, {
+      await waitForSuccess(account, txHash, {
         retryInterval: 5000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -970,7 +966,7 @@ export default function YieldPage() {
         address
       );
       toast.loading("Waiting for confirmation…", { id: "troves-redeem" });
-      await account.waitForTransaction(txHash, {
+      await waitForSuccess(account, txHash, {
         retryInterval: 5000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -1069,8 +1065,8 @@ export default function YieldPage() {
               About Vesu Lending
             </h3>
             <p className="text-sm text-gray-300">
-              Vesu is Starknet's most trusted lending market. TVL data is fetched live from blockchain.
-              APY rates are estimates based on typical pool performance. Deposit your assets to earn yield
+              Vesu is Starknet's most trusted lending market. TVL is read from the blockchain and base
+              APY from the Vesu API; a dash means the value is unavailable. Deposit your assets to earn yield
               from borrowers while maintaining liquidity through vTokens (ERC-4626 vault tokens).
             </p>
           </div>
