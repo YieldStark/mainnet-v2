@@ -20,6 +20,8 @@ export type WalletState = {
   wallet: ConnectedWallet | null
   isConnected: boolean
   vaultAddress: string
+  /** Bumped on an account switch, so pages can start over. */
+  accountEpoch: number
   totalBalance: number
   vesuBalance: number
   ekuboBalance: number
@@ -32,6 +34,8 @@ export type WalletState = {
 export type WalletActions = {
   connectWallet: (walletAccount?: ConnectedWallet) => Promise<void>
   disconnectWallet: () => void
+  /** Adopt the wallet's active account. True if it changed. */
+  syncAccount: () => boolean
   updateBalances: (rpcUrl?: string) => Promise<void>
   setVaultAddress: (address: string) => void
   setTotalBalance: (balance: number) => void
@@ -45,6 +49,7 @@ export const defaultInitState: WalletState = {
   wallet: null,
   isConnected: false,
   vaultAddress: '',
+  accountEpoch: 0,
   totalBalance: 0,
   vesuBalance: 0,
   ekuboBalance: 0,
@@ -110,12 +115,29 @@ export const createWalletStore = (
         shieldedBalances: {},
       })
     },
+    syncAccount: () => {
+      const { wallet, isConnected, vaultAddress } = get()
+      const live = wallet?.account?.address || wallet?.address
+      if (!isConnected || !live || !vaultAddress) return false
+      // Compare as numbers: wallets differ in padding and letter case.
+      if (BigInt(live) === BigInt(vaultAddress)) return false
+      set({
+        vaultAddress: live,
+        accountEpoch: get().accountEpoch + 1,
+        totalBalance: 0,
+        vesuBalance: 0,
+        ekuboBalance: 0,
+        shieldedBalances: {},
+      })
+      return true
+    },
     updateBalances: async (rpcUrl?: string) => {
       try {
         const { vaultAddress } = get()
         if (rpcUrl && vaultAddress) {
           const balance = await fetchWbtcBalance(rpcUrl, vaultAddress)
-          set({ totalBalance: balance })
+          // The account may have changed while this was loading.
+          if (get().vaultAddress === vaultAddress) set({ totalBalance: balance })
         }
         if (get().privacySupported) {
           await get().refreshShieldedBalances()
@@ -135,7 +157,7 @@ export const createWalletStore = (
       set({ privacyMode: enabled && privacySupported })
     },
     refreshShieldedBalances: async () => {
-      const { wallet, privacySupported } = get()
+      const { wallet, privacySupported, vaultAddress } = get()
       if (!privacySupported || !wallet) {
         set({ shieldedBalances: {} })
         return
@@ -145,7 +167,8 @@ export const createWalletStore = (
           wallet,
           tokenDecimalsMap()
         )
-        set({ shieldedBalances })
+        // The account may have changed while this was loading.
+        if (get().vaultAddress === vaultAddress) set({ shieldedBalances })
       } catch (error) {
         console.error('Failed to fetch shielded balances:', error)
       }

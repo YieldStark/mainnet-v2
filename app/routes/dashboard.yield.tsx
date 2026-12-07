@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { TrendingUp, Info, RefreshCw } from "lucide-react";
 import { 
   VESU_LENDING_POOLS, 
@@ -12,6 +12,7 @@ import VesuLendModal from "~/components/ui/VesuLendModal";
 import VesuPositions from "~/components/dashboard/VesuPositions";
 import TrovesPositions from "~/components/dashboard/TrovesPositions";
 import { useWalletStore } from "~/providers/wallet-store-provider";
+import { pinAccount } from "~/lib/utils/pinAccount";
 import toast from "react-hot-toast";
 import { useVesuPoolData } from "~/hooks/useVesuPoolData";
 import { useNetworkStore } from "~/stores/network-store";
@@ -74,7 +75,11 @@ export default function YieldPage() {
   // Use vaultAddress from wallet store as the primary address source
   const address = vaultAddress;
   // Use wallet from wallet store as the account for transactions
-  const account = wallet as any;
+  // Every action signs and records with the account it started on.
+  const account = useMemo(
+    () => wallet && pinAccount(wallet as any),
+    [wallet, vaultAddress]
+  );
   
   // User token balances keyed by asset symbol (plus USDCe for Troves)
   const [balances, setBalances] = useState<Record<string, string>>({
@@ -90,6 +95,8 @@ export default function YieldPage() {
 
   // Fetch user token balances and deposited amounts
   useEffect(() => {
+    // Another account's late results must not replace this one's.
+    let cancelled = false;
     const fetchBalances = async () => {
       console.log("Wallet status:", { 
         vaultAddress, 
@@ -138,6 +145,7 @@ export default function YieldPage() {
         assetEntries.forEach(([symbol], index) => {
           nextBalances[symbol] = assetBalances[index];
         });
+        if (cancelled) return;
         setBalances(nextBalances);
 
         // Fetch deposited amounts (vToken balances converted to assets)
@@ -163,9 +171,10 @@ export default function YieldPage() {
               depositedAmounts[pool.id] = "0";
             }
           } catch (err) {
-            depositedAmounts[pool.id] = "0";
+            depositedAmounts[pool.id] = "—"; // unreadable, not zero
           }
         }
+        if (cancelled) return;
         setDepositedBalances(depositedAmounts);
       } catch (error) {
         console.error("Failed to fetch token balances:", error);
@@ -175,6 +184,9 @@ export default function YieldPage() {
     };
 
     fetchBalances();
+    return () => {
+      cancelled = true;
+    };
   }, [address, currentNetwork.rpcUrl, refreshPositions]);
 
   useEffect(() => {
@@ -197,7 +209,7 @@ export default function YieldPage() {
           );
           depositedAmounts[pool.id] = formatUnits(assetAmount, pool.decimals);
         } catch {
-          depositedAmounts[pool.id] = "0";
+          depositedAmounts[pool.id] = "—";
         }
       }
       setDepositedBalances((prev) => ({ ...prev, ...depositedAmounts }));

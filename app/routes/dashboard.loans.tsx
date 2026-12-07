@@ -4,6 +4,7 @@ import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
 import { approveToken, checkAllowance, MAX_UINT256 } from "~/lib/utils/tokenApproval";
 import { useNetworkStore } from "~/stores/network-store";
 import { useWalletStore } from "~/providers/wallet-store-provider";
+import { pinAccount } from "~/lib/utils/pinAccount";
 import { useVesuPoolData } from "~/hooks/useVesuPoolData";
 import {
   VESU_RE7_USDC_CORE_BORROW,
@@ -40,8 +41,13 @@ type LoanViewMode = "borrow-btc" | "borrow-other";
 const VESU_POOL_APR_POLL_MS = 60_000;
 
 export default function LoansPage() {
-  const wallet = useWalletStore((state) => state.wallet) as any;
+  const connectedWallet = useWalletStore((state) => state.wallet) as any;
   const address = useWalletStore((state) => state.vaultAddress);
+  // Every action signs and records with the account it started on.
+  const wallet = useMemo(
+    () => connectedWallet && pinAccount(connectedWallet),
+    [connectedWallet, address]
+  );
   const currentNetwork = useNetworkStore((state) => state.currentNetwork);
   const { poolsData, isLoading } = useVesuPoolData();
 

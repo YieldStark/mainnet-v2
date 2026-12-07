@@ -517,35 +517,31 @@ export async function openRe7WbtcUsdcBorrowPosition(
 }
 
 /**
- * Get user's vToken balance (shares)
+ * Get user's vToken balance (shares).
+ * Throws when it cannot be read: unknown must not look like zero.
  */
 export async function getVTokenBalance(
   rpcUrl: string,
   vTokenAddress: string,
   userAddress: string
 ): Promise<bigint> {
-  try {
-    const provider = createRpcProvider(rpcUrl);
-    
-    const result = await provider.callContract({
-      contractAddress: vTokenAddress,
-      entrypoint: "balance_of",
-      calldata: [userAddress],
-    });
+  const provider = createRpcProvider(rpcUrl);
+  
+  const result = await provider.callContract({
+    contractAddress: vTokenAddress,
+    entrypoint: "balance_of",
+    calldata: [userAddress],
+  });
 
-    const resultArray: string[] = Array.isArray(result)
-      ? result
-      : (result as { result?: string[] })?.result || [];
+  const resultArray: string[] = Array.isArray(result)
+    ? result
+    : (result as { result?: string[] })?.result || [];
 
-    if (resultArray.length < 2) {
-      return 0n;
-    }
-
-    return uint256.uint256ToBN({ low: resultArray[0], high: resultArray[1] });
-  } catch (error) {
-    console.error("getVTokenBalance error:", error);
-    return 0n;
+  if (resultArray.length < 2) {
+    throw new Error("getVTokenBalance: unexpected response");
   }
+
+  return uint256.uint256ToBN({ low: resultArray[0], high: resultArray[1] });
 }
 
 /**
@@ -556,29 +552,24 @@ export async function convertSharesToAssets(
   vTokenAddress: string,
   shares: bigint
 ): Promise<bigint> {
-  try {
-    const provider = createRpcProvider(rpcUrl);
-    const sharesUint256 = uint256.bnToUint256(shares);
-    
-    const result = await provider.callContract({
-      contractAddress: vTokenAddress,
-      entrypoint: "convert_to_assets",
-      calldata: [sharesUint256.low, sharesUint256.high],
-    });
+  const provider = createRpcProvider(rpcUrl);
+  const sharesUint256 = uint256.bnToUint256(shares);
+  
+  const result = await provider.callContract({
+    contractAddress: vTokenAddress,
+    entrypoint: "convert_to_assets",
+    calldata: [sharesUint256.low, sharesUint256.high],
+  });
 
-    const resultArray: string[] = Array.isArray(result)
-      ? result
-      : (result as { result?: string[] })?.result || [];
+  const resultArray: string[] = Array.isArray(result)
+    ? result
+    : (result as { result?: string[] })?.result || [];
 
-    if (resultArray.length < 2) {
-      return 0n;
-    }
-
-    return uint256.uint256ToBN({ low: resultArray[0], high: resultArray[1] });
-  } catch (error) {
-    console.error("convertSharesToAssets error:", error);
-    return shares; // Return shares as fallback
+  if (resultArray.length < 2) {
+    throw new Error("convertSharesToAssets: unexpected response");
   }
+
+  return uint256.uint256ToBN({ low: resultArray[0], high: resultArray[1] });
 }
 
 /**
