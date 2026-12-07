@@ -17,7 +17,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
     { name: "Bridge", href: "/dashboard/bridge", icon: "/icons/bridge.svg" },
     { name: "Yield", href: "/dashboard/yield", icon: "/icons/opportunities.svg" },
     { name: "Loans", href: "/dashboard/loans", icon: "/icons/loans.svg" },
-    // { name: "Agent", href: "/dashboard/agent", icon: "/icons/overview.svg" },
+    { name: "Assistant", href: "/dashboard/agent", icon: "/icons/overview.svg" },
     { name: "History", href: "/dashboard/history", icon: "/icons/history.svg" },
     { name: "Staking", href: "/dashboard/staking", icon: "/icons/staking.png" },
     { name: "Settings", href: "/dashboard/settings", icon: "/icons/settings.svg" },

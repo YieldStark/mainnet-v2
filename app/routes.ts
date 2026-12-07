@@ -10,6 +10,11 @@ export default [
   route("api/stats", "routes/api.stats.ts"),
   route("api/test-db", "routes/api.test-db.ts"),
   route("api/check-data", "routes/api.check-data.ts"),
+  route("api/v1/markets", "routes/api.v1.markets.ts"),
+  route("api/v1/recommend", "routes/api.v1.recommend.ts"),
+  route("api/v1/positions", "routes/api.v1.positions.ts"),
+  route("api/v1/plan", "routes/api.v1.plan.ts"),
+  route("api/mcp", "routes/api.mcp.ts"),
   route("dashboard", "routes/dashboard-layout.tsx", [
     index("routes/dashboard.index.tsx"),
     route("bridge", "routes/dashboard.bridge.tsx"),

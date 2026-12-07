@@ -1,287 +1,272 @@
-import { useState, useEffect } from "react";
-import { Bot, Zap, Loader2 } from "lucide-react";
-import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { Bot, Check, Loader2, X } from "lucide-react";
+import toast from "react-hot-toast";
 import { useWalletStore } from "~/providers/wallet-store-provider";
 import { useNetworkStore } from "~/stores/network-store";
-import toast from "react-hot-toast";
+import { recordDeposit, recordWithdrawal } from "~/lib/utils/recordTransaction";
+import type { Market, Plan, PlanAction, Position } from "~/lib/agent/types";
 
-export interface AgentStrategy {
-  id: string;
-  name: string;
-  description: string;
-  riskLevel: "low" | "medium" | "high";
-  estimatedAPY: number;
-  allocation: { vesuLending: number; vesuRe7: number; ekuboLP: number };
+// Assisted mode: the agent proposes, the policy engine checks, the user signs.
+
+async function api<T>(url: string, body?: unknown): Promise<T> {
+  const response = await fetch(
+    url,
+    body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined
+  );
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Request failed");
+  return result as T;
 }
+
+const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(2)}%`);
+const card = "bg-[#101D22] rounded-4xl p-6";
+const input =
+  "w-full bg-[#0F1A1F] text-white px-4 py-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#97FCE4]";
+const button =
+  "px-5 py-3 bg-[#97FCE4] text-black font-medium rounded-xl hover:bg-[#85E6D1] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2";
 
 export default function AgentPage() {
   const wallet = useWalletStore((state) => state.wallet);
+  const address = useWalletStore((state) => state.vaultAddress);
   const isConnected = useWalletStore((state) => state.isConnected);
-  const totalBalance = useWalletStore((state) => state.totalBalance);
-  const vesuBalance = useWalletStore((state) => state.vesuBalance);
-  const ekuboBalance = useWalletStore((state) => state.ekuboBalance);
-  const agentROI = useWalletStore((state) => state.agentROI);
-  const currentNetwork = useNetworkStore((state) => state.currentNetwork);
+  const explorerUrl = useNetworkStore((state) => state.currentNetwork.explorerUrl);
 
-  const [isAgentActive, setIsAgentActive] = useState(false);
-  const [selectedStrategy, setSelectedStrategy] = useState<AgentStrategy | null>(null);
-  const [depositAmount, setDepositAmount] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [strategies, setStrategies] = useState<AgentStrategy[]>([]);
+  const [markets, setMarkets] = useState<Market[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [action, setAction] = useState<PlanAction>("deposit");
+  const [marketId, setMarketId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [maxUsd, setMaxUsd] = useState("500");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
-    setStrategies([
-      {
-        id: "balanced",
-        name: "Balanced",
-        description: "Diversified allocation across all protocols for steady returns",
-        riskLevel: "low",
-        estimatedAPY: 0,
-        allocation: { vesuLending: 40, vesuRe7: 30, ekuboLP: 30 },
-      },
-      {
-        id: "aggressive",
-        name: "Aggressive",
-        description: "Higher allocation to high-yield protocols for maximum returns",
-        riskLevel: "high",
-        estimatedAPY: 0,
-        allocation: { vesuLending: 20, vesuRe7: 50, ekuboLP: 30 },
-      },
-      {
-        id: "conservative",
-        name: "Conservative",
-        description: "Focus on stable lending protocols with lower risk",
-        riskLevel: "low",
-        estimatedAPY: 0,
-        allocation: { vesuLending: 60, vesuRe7: 20, ekuboLP: 20 },
-      },
-    ]);
-  }, [currentNetwork]);
+    api<{ markets: Market[] }>("/api/v1/markets")
+      .then((r) => setMarkets(r.markets))
+      .catch((e) => setError(e.message));
+  }, [refresh]);
 
-  const handleActivateAgent = async () => {
-    if (!isConnected || !wallet) {
-      toast.error("Please connect your wallet");
-      return;
-    }
-    if (!selectedStrategy) {
-      toast.error("Please select a strategy");
-      return;
-    }
-    if (!depositAmount || parseFloat(depositAmount) <= 0) {
-      toast.error("Please enter a valid amount");
-      return;
-    }
-    setLoading(true);
+  useEffect(() => {
+    setPositions([]);
+    setPlan(null);
+    if (!address) return;
+    api<{ positions: Position[]; unavailableMarkets: string[] }>(`/api/v1/positions?address=${address}`)
+      .then((r) => {
+        setPositions(r.positions);
+        setUnavailable(r.unavailableMarkets);
+      })
+      .catch((e) => setError(e.message));
+  }, [address, refresh]);
+
+  // Any edit invalidates the reviewed plan, so what is signed is what is shown.
+  const edit = <T,>(set: (v: T) => void) => (value: T) => {
+    set(value);
+    setPlan(null);
+    setError("");
+  };
+
+  const review = async () => {
+    setBusy(true);
+    setError("");
+    setPlan(null);
     try {
-      setIsAgentActive(true);
-      toast.success("Agent activated! Your wBTC is now spread across protocols.");
-      setDepositAmount("");
-    } catch {
-      toast.error("Failed to activate agent");
+      setPlan(
+        await api<Plan>("/api/v1/plan", {
+          action,
+          marketId,
+          amount,
+          userAddress: address,
+          policy: maxUsd ? { maxAmountUsd: Number(maxUsd) } : undefined,
+        })
+      );
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleRebalance = async () => {
-    if (!isAgentActive) {
-      toast.error("Agent is not active");
-      return;
+  const sign = async () => {
+    if (!plan?.approved) return;
+    const account = wallet as any;
+    if (!account?.execute) return toast.error("Reconnect your wallet to sign");
+    if (Date.now() > Date.parse(plan.expiresAt)) {
+      setPlan(null);
+      return toast.error("Plan expired. Review it again.");
     }
-    setLoading(true);
+    setBusy(true);
+    let hash = "";
     try {
-      toast.success("Rebalancing in progress...");
-    } catch {
-      toast.error("Rebalancing failed");
+      hash = (await account.execute(plan.calls)).transaction_hash;
+      // Submitted: drop the plan so it cannot be signed twice.
+      const signed = plan;
+      setPlan(null);
+      setAmount("");
+      toast.loading("Waiting for confirmation…", { id: "agent-tx" });
+      await account.waitForTransaction(hash, {
+        retryInterval: 5000,
+        successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
+        timeout: 180000,
+      });
+      const record = signed.action === "deposit" ? recordDeposit : recordWithdrawal;
+      await record({
+        transactionHash: hash,
+        userAddress: signed.userAddress,
+        tokenAddress: signed.market.asset.address,
+        tokenSymbol: signed.market.asset.symbol,
+        amountRaw: signed.amountRaw,
+        decimals: signed.market.asset.decimals,
+        poolAddress: signed.market.poolAddress,
+      });
+      toast.success(explorerLink(hash, "Confirmed"), { id: "agent-tx", duration: 8000 });
+      setRefresh((n) => n + 1);
+    } catch (e) {
+      // After submission a failed wait does not mean the transaction failed.
+      if (hash) toast(explorerLink(hash, "Submitted, not confirmed yet"), { id: "agent-tx", duration: 15000 });
+      else toast.error((e as Error).message || "Transaction was not sent", { id: "agent-tx" });
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  if (!isConnected) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <h2 className="text-2xl font-medium text-white mb-4">Connect Wallet</h2>
-          <p className="text-gray-400">Please connect your wallet to use the AI agent</p>
-        </div>
-      </div>
-    );
-  }
+  const explorerLink = (hash: string, label: string) => (
+    <a href={`${explorerUrl}/tx/${hash}`} target="_blank" rel="noopener noreferrer" className="underline">
+      {label}. Check the explorer
+    </a>
+  );
+
+  const choices =
+    action === "deposit" ? markets : markets.filter((m) => positions.some((p) => p.marketId === m.id));
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#101D22] rounded-4xl p-6">
-        <div className="flex items-center space-x-4">
-          <div className="w-12 h-12 bg-gradient-to-r from-[#97FCE4] to-[#8B5CF6] rounded-full flex items-center justify-center">
-            <Bot className="w-6 h-6 text-white" />
-          </div>
+      <div className={card}>
+        <div className="flex items-center gap-4">
+          <Bot className="w-8 h-8 text-[#97FCE4]" />
           <div>
-            <h1 className="text-3xl font-medium text-white">AI Yield Agent</h1>
+            <h1 className="text-3xl font-medium text-white">Yield Assistant</h1>
             <p className="text-gray-400">
-              Automatically spread your wBTC across protocols for optimal yield
+              Proposes a transaction and checks it against safety limits. Nothing moves until you sign.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="bg-[#101D22] rounded-4xl p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-xl font-medium text-white mb-2">Agent Status</h2>
-            <div className="flex items-center space-x-2">
-              <div
-                className={`w-3 h-3 rounded-full ${
-                  isAgentActive ? "bg-green-500 animate-pulse" : "bg-gray-500"
-                }`}
-              />
-              <span className="text-gray-400">
-                {isAgentActive ? "Active" : "Inactive"}
-              </span>
-            </div>
-          </div>
-          {isAgentActive && (
-            <button
-              onClick={handleRebalance}
-              disabled={loading}
-              className="px-4 py-2 bg-[#97FCE4] text-black font-medium rounded-lg hover:bg-[#85E6D1] transition-colors disabled:opacity-50 flex items-center space-x-2"
-            >
-              <Zap className="w-4 h-4" />
-              <span>Rebalance</span>
-            </button>
-          )}
-        </div>
-
-        {isAgentActive && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="bg-[#0F1A1F] rounded-xl p-4">
-              <p className="text-sm text-gray-400 mb-1">Vesu Lending</p>
-              <p className="text-2xl font-bold text-white">{vesuBalance.toFixed(8)} wBTC</p>
-            </div>
-            <div className="bg-[#0F1A1F] rounded-xl p-4">
-              <p className="text-sm text-gray-400 mb-1">Vesu Re7</p>
-              <p className="text-2xl font-bold text-white">0.00000000 wBTC</p>
-            </div>
-            <div className="bg-[#0F1A1F] rounded-xl p-4">
-              <p className="text-sm text-gray-400 mb-1">Ekubo LP</p>
-              <p className="text-2xl font-bold text-white">{ekuboBalance.toFixed(8)} wBTC</p>
-            </div>
-          </div>
-        )}
-
-        {isAgentActive && (
-          <div className="bg-[#0F1A1F] rounded-xl p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Total ROI</p>
-                <p className="text-2xl font-bold text-[#97FCE4]">{agentROI.toFixed(2)}%</p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm text-gray-400 mb-1">Total Managed</p>
-                <p className="text-2xl font-bold text-white">{totalBalance.toFixed(8)} wBTC</p>
-              </div>
-            </div>
-          </div>
-        )}
+      <div className={`${card} overflow-x-auto`}>
+        <h2 className="text-xl font-medium text-white mb-4">Live markets</h2>
+        <table className="w-full text-sm text-left">
+          <thead className="text-gray-400">
+            <tr>
+              <th className="py-2">Market</th>
+              <th>Base APY</th>
+              <th>Utilization</th>
+              <th>Supplied</th>
+              <th>Flags</th>
+            </tr>
+          </thead>
+          <tbody className="text-white">
+            {markets.map((m) => (
+              <tr key={m.id} className="border-t border-gray-800">
+                <td className="py-2">{m.name}</td>
+                <td>{pct(m.supplyApyPct)}</td>
+                <td>{pct(m.utilizationPct)}</td>
+                <td>{m.suppliedUsd === null ? "—" : `$${Math.round(m.suppliedUsd).toLocaleString()}`}</td>
+                <td className="text-yellow-400">{m.riskFlags.join(", ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      {!isAgentActive && (
-        <>
-          <div className="bg-[#101D22] rounded-4xl p-6">
-            <h2 className="text-xl font-medium text-white mb-6">Select Strategy</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {strategies.map((strategy) => (
-                <motion.div
-                  key={strategy.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ scale: 1.02 }}
-                  onClick={() => setSelectedStrategy(strategy)}
-                  className={`bg-[#0F1A1F] rounded-xl p-6 cursor-pointer transition-all border-2 ${
-                    selectedStrategy?.id === strategy.id
-                      ? "border-[#97FCE4] shadow-lg shadow-[#97FCE4]/20"
-                      : "border-transparent hover:border-gray-700"
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-4">
-                    <h3 className="text-lg font-medium text-white">{strategy.name}</h3>
-                    <span
-                      className={`text-xs px-2 py-1 rounded ${
-                        strategy.riskLevel === "low"
-                          ? "bg-green-500/20 text-green-400"
-                          : strategy.riskLevel === "medium"
-                            ? "bg-yellow-500/20 text-yellow-400"
-                            : "bg-red-500/20 text-red-400"
-                      }`}
-                    >
-                      {strategy.riskLevel.toUpperCase()}
-                    </span>
-                  </div>
-                  <p className="text-sm text-gray-400 mb-4">{strategy.description}</p>
-                  <div className="mt-4 pt-4 border-t border-gray-800">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-gray-400">Est. APY</span>
-                      <span className="text-lg font-bold text-[#97FCE4]">
-                        {strategy.estimatedAPY.toFixed(2)}%
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
+      {!isConnected ? (
+        <div className={`${card} text-gray-400`}>Connect your wallet to plan a transaction.</div>
+      ) : (
+        <div className={`${card} space-y-4`}>
+          <h2 className="text-xl font-medium text-white">Plan a transaction</h2>
+          {positions.length > 0 && (
+            <ul className="text-sm text-gray-300">
+              {positions.map((p) => (
+                <li key={p.marketId}>
+                  Position in {p.marketId}: {p.amount} {p.asset}
+                </li>
               ))}
-            </div>
-          </div>
-
-          {selectedStrategy && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-[#101D22] rounded-4xl p-6"
-            >
-              <h2 className="text-xl font-medium text-white mb-6">Activate Agent</h2>
-              <div className="space-y-4 max-w-md">
-                <div>
-                  <div className="flex justify-between mb-2">
-                    <label className="text-sm text-gray-400">Deposit Amount (wBTC)</label>
-                    <button
-                      onClick={() => setDepositAmount(totalBalance.toFixed(8))}
-                      className="text-sm text-[#97FCE4] hover:underline"
-                    >
-                      Max: {totalBalance.toFixed(8)}
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    value={depositAmount}
-                    onChange={(e) => setDepositAmount(e.target.value)}
-                    placeholder="0.0"
-                    className="w-full bg-[#0F1A1F] text-white text-xl px-4 py-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#97FCE4]"
-                    step="0.00000001"
-                  />
-                </div>
-                <button
-                  onClick={handleActivateAgent}
-                  disabled={
-                    loading || !depositAmount || parseFloat(depositAmount) <= 0
-                  }
-                  className="w-full py-4 bg-[#97FCE4] text-black font-medium rounded-xl hover:bg-[#85E6D1] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Activating...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Bot className="w-5 h-5" />
-                      <span>Activate Agent</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </motion.div>
+            </ul>
           )}
-        </>
+          {unavailable.length > 0 && (
+            <p className="text-sm text-yellow-400">Could not read positions for: {unavailable.join(", ")}</p>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <label className="text-sm text-gray-400">
+              Action
+              <select
+                className={input}
+                value={action}
+                onChange={(e) => {
+                  edit(setAction)(e.target.value as PlanAction);
+                  setMarketId("");
+                }}
+              >
+                <option value="deposit">Deposit</option>
+                <option value="withdraw">Withdraw</option>
+              </select>
+            </label>
+            <label className="text-sm text-gray-400">
+              Market
+              <select className={input} value={marketId} onChange={(e) => edit(setMarketId)(e.target.value)}>
+                <option value="">Select…</option>
+                {choices.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-gray-400">
+              Amount
+              <input className={input} inputMode="decimal" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
+            </label>
+            <label className="text-sm text-gray-400">
+              Your deposit limit (USD)
+              <input className={input} inputMode="decimal" value={maxUsd} onChange={(e) => edit(setMaxUsd)(e.target.value)} />
+            </label>
+          </div>
+          <button className={button} onClick={review} disabled={busy || !marketId || !amount}>
+            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+            Review plan
+          </button>
+
+          {plan && (
+            <div className="bg-[#0F1A1F] rounded-xl p-4 space-y-3">
+              <p className="text-white font-medium">
+                {plan.action === "deposit" ? "Deposit" : "Withdraw"} {plan.amount} {plan.market.asset.symbol} ·{" "}
+                {plan.market.name} · base APY {pct(plan.market.supplyApyPct)}
+              </p>
+              <ul className="text-sm space-y-1">
+                {plan.checks.map((c) => (
+                  <li key={c.rule} className="flex items-center gap-2 text-gray-300">
+                    {c.passed ? <Check className="w-4 h-4 text-green-400" /> : <X className="w-4 h-4 text-red-400" />}
+                    {c.rule}: {c.detail}
+                  </li>
+                ))}
+              </ul>
+              {plan.warnings.map((w) => (
+                <p key={w} className="text-sm text-yellow-400">{w}</p>
+              ))}
+              {plan.approved ? (
+                <button className={button} onClick={sign} disabled={busy}>
+                  Sign in wallet
+                </button>
+              ) : (
+                <p className="text-sm text-red-400">Rejected by the safety policy. Nothing to sign.</p>
+              )}
+            </div>
+          )}
+        </div>
       )}
+      {error && <p className="text-sm text-red-400">{error}</p>}
     </div>
   );
 }

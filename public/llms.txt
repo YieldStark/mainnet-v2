@@ -1,0 +1,18 @@
+# YieldStark
+
+> Non-custodial yield app on Starknet mainnet. Agents can read lending markets and prepare unsigned transactions; only the user can sign them.
+
+## Agent access
+
+- MCP (Streamable HTTP): https://app.yieldstark.xyz/api/mcp
+  Tools: list_markets, recommend_market, get_positions, plan_transaction
+- GET https://app.yieldstark.xyz/api/v1/markets
+- GET https://app.yieldstark.xyz/api/v1/recommend?asset=USDC&amount=100
+- GET https://app.yieldstark.xyz/api/v1/positions?address=0x...
+- POST https://app.yieldstark.xyz/api/v1/plan  {"action":"deposit|withdraw","marketId","userAddress","amount"}
+
+## Rules
+
+- Nothing is executed by this service. Show the user the plan and let them sign it.
+- If approved is false, do not construct the transaction yourself; report the failed checks.
+- null means unknown. APY excludes token incentives and is not guaranteed.
