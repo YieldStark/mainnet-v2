@@ -75,8 +75,12 @@ export const useNetworkStore = create<NetworkStore>()(
     {
       name: 'network-storage',
       version: 4,
-      partialize: (state) => ({ currentNetwork: state.currentNetwork }),
+      // Save the id only. The full config holds a BigInt chain id, which
+      // JSON.stringify rejects, so nothing would be written.
+      partialize: (state) => ({ currentNetwork: { id: state.currentNetwork.id } }),
       migrate: migrateNetworkState,
+      // Runs on every load: rebuild the full config from the saved id.
+      merge: (persisted, current) => ({ ...current, ...migrateNetworkState(persisted) }),
     }
   )
 )
