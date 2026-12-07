@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { useWalletStore } from "~/providers/wallet-store-provider";
 import { useNetworkStore } from "~/stores/network-store";
 import { recordDeposit, recordWithdrawal } from "~/lib/utils/recordTransaction";
+import { saveLocalTransaction } from "~/lib/utils/transactionHistory";
 import { executionSucceeded, signBlocker } from "~/lib/agent/signing";
 import type { Market, Plan, PlanAction, Position } from "~/lib/agent/types";
 
@@ -28,10 +29,20 @@ const button =
 
 export default function AgentPage() {
   const wallet = useWalletStore((state) => state.wallet);
-  const address = useWalletStore((state) => state.vaultAddress);
+  const connectedAddress = useWalletStore((state) => state.vaultAddress);
   const isConnected = useWalletStore((state) => state.isConnected);
   const privacyMode = useWalletStore((state) => state.privacyMode);
   const explorerUrl = useNetworkStore((state) => state.currentNetwork.explorerUrl);
+
+  // The wallet object updates its own address on an account switch, without
+  // re-rendering anything, so read it periodically.
+  const liveAddress = () => ((wallet as any)?.address as string | undefined) ?? connectedAddress;
+  const [address, setAddress] = useState(liveAddress);
+  useEffect(() => {
+    setAddress(liveAddress());
+    const timer = setInterval(() => setAddress(liveAddress()), 1000);
+    return () => clearInterval(timer);
+  }, [wallet, connectedAddress]);
 
   const [markets, setMarkets] = useState<Market[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -43,20 +54,27 @@ export default function AgentPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [marketsError, setMarketsError] = useState("");
+  const [positionsError, setPositionsError] = useState("");
+  const requestedAt = useRef(0);
   const [refresh, setRefresh] = useState(0);
   // Bumped whenever the inputs or account change, to discard late responses.
   const latest = useRef(0);
 
   useEffect(() => {
     api<{ markets: Market[] }>("/api/v1/markets")
-      .then((r) => setMarkets(r.markets))
-      .catch((e) => setError(e.message));
+      .then((r) => {
+        setMarkets(r.markets);
+        setMarketsError("");
+      })
+      .catch((e) => setMarketsError(e.message));
   }, [refresh]);
 
   useEffect(() => {
     latest.current++;
     setPositions([]);
     setUnavailable([]);
+    setPositionsError("");
     setPlan(null);
     if (!address) return;
     let stale = false;
@@ -66,7 +84,7 @@ export default function AgentPage() {
         setPositions(r.positions);
         setUnavailable(r.unavailableMarkets);
       })
-      .catch((e) => !stale && setError(e.message));
+      .catch((e) => !stale && setPositionsError(e.message));
     return () => {
       stale = true;
     };
@@ -82,19 +100,23 @@ export default function AgentPage() {
 
   const review = async () => {
     const request = ++latest.current;
+    const sentAt = Date.now();
     setBusy(true);
     setError("");
     setPlan(null);
     try {
       const result = await api<Plan>("/api/v1/plan", {
         action,
-        marketId,
+        marketId: selected,
         amount,
         // The account that will sign, which may differ from the one at connect.
-        userAddress: (wallet as any)?.address ?? address,
+        userAddress: liveAddress(),
         policy: maxUsd ? { maxAmountUsd: Number(maxUsd) } : undefined,
       });
-      if (request === latest.current) setPlan(result);
+      if (request === latest.current) {
+        requestedAt.current = sentAt;
+        setPlan(result);
+      }
     } catch (e) {
       if (request === latest.current) setError((e as Error).message);
     } finally {
@@ -106,13 +128,28 @@ export default function AgentPage() {
     if (!plan?.approved) return;
     const account = wallet as any;
     if (!account?.execute) return toast.error("Reconnect your wallet to sign");
-    const blocker = signBlocker(plan, account.address, privacyMode);
+    // The wallet's own form of the address, as the other pages record it.
+    const signer: string = account.address;
+    const blocker = signBlocker(plan, signer, privacyMode, requestedAt.current);
     if (blocker) {
       setPlan(null);
       return toast.error(blocker);
     }
     setBusy(true);
     let hash = "";
+    // Shown on the History page, which reads what this browser saved.
+    const remember = (status: "success" | "pending") =>
+      saveLocalTransaction({
+        hash,
+        timestamp: Math.floor(Date.now() / 1000),
+        type: plan.action,
+        amount: plan.amount,
+        from: plan.action === "deposit" ? signer : plan.market.vaultAddress,
+        to: plan.action === "deposit" ? plan.market.vaultAddress : signer,
+        status,
+        blockNumber: 0,
+        contractLabel: plan.market.name,
+      });
     try {
       hash = (await account.execute(plan.calls)).transaction_hash;
       // Submitted: drop the plan so it cannot be signed twice.
@@ -130,10 +167,12 @@ export default function AgentPage() {
         setRefresh((n) => n + 1);
         return;
       }
+      remember("success");
       const record = signed.action === "deposit" ? recordDeposit : recordWithdrawal;
       await record({
         transactionHash: hash,
-        userAddress: signed.userAddress,
+        userAddress: signer,
+        amountUsd: signed.amountUsd ?? undefined,
         tokenAddress: signed.market.asset.address,
         tokenSymbol: signed.market.asset.symbol,
         amountRaw: signed.amountRaw,
@@ -144,8 +183,10 @@ export default function AgentPage() {
       setRefresh((n) => n + 1);
     } catch (e) {
       // After submission a failed wait does not mean the transaction failed.
-      if (hash) toast(explorerLink(hash, "Submitted, not confirmed yet"), { id: "agent-tx", duration: 15000 });
-      else toast.error((e as Error).message || "Transaction was not sent", { id: "agent-tx" });
+      if (hash) {
+        remember("pending");
+        toast(explorerLink(hash, "Submitted, not confirmed yet"), { id: "agent-tx", duration: 15000 });
+      } else toast.error((e as Error).message || "Transaction was not sent", { id: "agent-tx" });
     } finally {
       setBusy(false);
     }
@@ -157,8 +198,12 @@ export default function AgentPage() {
     </a>
   );
 
+  // A failed position read must not stop a withdrawal; the plan checks on chain.
   const choices =
-    action === "deposit" ? markets : markets.filter((m) => positions.some((p) => p.marketId === m.id));
+    action === "deposit" || positionsError
+      ? markets
+      : markets.filter((m) => positions.some((p) => p.marketId === m.id) || unavailable.includes(m.id));
+  const selected = choices.some((m) => m.id === marketId) ? marketId : "";
 
   return (
     <div className="space-y-6">
@@ -182,7 +227,7 @@ export default function AgentPage() {
               <th className="py-2">Market</th>
               <th>Base APY</th>
               <th>Utilization</th>
-              <th>Supplied</th>
+              <th>Supplied (whole pool)</th>
               <th>Flags</th>
             </tr>
           </thead>
@@ -241,7 +286,7 @@ export default function AgentPage() {
             <label className="text-sm text-gray-400">
               Market
               <select disabled={busy}
-                className={input} value={marketId} onChange={(e) => edit(setMarketId)(e.target.value)}>
+                className={input} value={selected} onChange={(e) => edit(setMarketId)(e.target.value)}>
                 <option value="">Select…</option>
                 {choices.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -261,7 +306,7 @@ export default function AgentPage() {
                 className={input} inputMode="decimal" value={maxUsd} onChange={(e) => edit(setMaxUsd)(e.target.value)} />
             </label>
           </div>
-          <button className={button} onClick={review} disabled={busy || privacyMode || !marketId || !amount}>
+          <button className={button} onClick={review} disabled={busy || privacyMode || !selected || !amount}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             Review plan
           </button>
@@ -297,7 +342,9 @@ export default function AgentPage() {
           )}
         </div>
       )}
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {[marketsError, positionsError, error].filter(Boolean).map((message, i) => (
+        <p key={i} className="text-sm text-red-400">{message}</p>
+      ))}
     </div>
   );
 }

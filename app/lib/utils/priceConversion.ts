@@ -1,4 +1,5 @@
 import { WBTC_ADDRESS, USDC_ADDRESS } from "./Constants";
+import { VESU_LENDING_POOLS } from "../services/vesu";
 
 const STRK_ADDRESS = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 
@@ -73,13 +74,23 @@ export function normalizeAddress(address: string): string {
   return address.toLowerCase().replace(/^0x0+/, '0x');
 }
 
+// LBTC, tBTC and SolvBTC track BTC, so they are recorded at the WBTC price.
+const BTC_ASSETS = new Set(
+  VESU_LENDING_POOLS.filter((p) => p.asset !== "USDC").map((p) => normalizeAddress(p.assetAddress))
+);
+
+function priceKey(tokenAddress: string): string {
+  const normalized = normalizeAddress(tokenAddress);
+  return BTC_ASSETS.has(normalized) ? normalizeAddress(WBTC_ADDRESS) : normalized;
+}
+
 export async function convertToUsd(
   tokenAddress: string,
   amountRaw: string,
   decimals: number
 ): Promise<number> {
   const prices = await getTokenPrices();
-  const normalized = normalizeAddress(tokenAddress);
+  const normalized = priceKey(tokenAddress);
   const wbtcNorm = normalizeAddress(WBTC_ADDRESS);
   const usdcNorm = normalizeAddress(USDC_ADDRESS);
   const strkNorm = normalizeAddress(STRK_ADDRESS);
@@ -103,7 +114,7 @@ export async function convertToWbtc(
   decimals: number
 ): Promise<number> {
   const prices = await getTokenPrices();
-  const normalized = normalizeAddress(tokenAddress);
+  const normalized = priceKey(tokenAddress);
   const wbtcNorm = normalizeAddress(WBTC_ADDRESS);
   const usdcNorm = normalizeAddress(USDC_ADDRESS);
   const strkNorm = normalizeAddress(STRK_ADDRESS);
@@ -127,7 +138,7 @@ export async function convertToStrk(
   decimals: number
 ): Promise<number> {
   const prices = await getTokenPrices();
-  const normalized = normalizeAddress(tokenAddress);
+  const normalized = priceKey(tokenAddress);
   const wbtcNorm = normalizeAddress(WBTC_ADDRESS);
   const usdcNorm = normalizeAddress(USDC_ADDRESS);
   const strkNorm = normalizeAddress(STRK_ADDRESS);

@@ -1,7 +1,10 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import { signBlocker } from "~/lib/agent/signing";
+import { convertToUsd } from "~/lib/utils/priceConversion";
+import type { Plan } from "~/lib/agent/types";
 import assert from "node:assert/strict";
 import { fromRaw, toRaw } from "~/lib/agent/amount";
-import { toMarkets, type VesuApiMarket } from "~/lib/agent/markets";
+import { getMarkets, toMarkets, type VesuApiMarket } from "~/lib/agent/markets";
 import { evaluate, resolvePolicy, SERVER_POLICY } from "~/lib/agent/policy";
 import { buildPlan, getPositions, recommend, type Deps } from "~/lib/agent/service";
 import { VESU_LENDING_POOLS } from "~/lib/services/vesu";
@@ -134,4 +137,25 @@ test("a malformed limit fails the request instead of being ignored", async () =>
 test("oversized amounts are refused as bad input", async () => {
   assert.throws(() => toRaw("9".repeat(90), 18), /too large/);
   assert.throws(() => toRaw("1".repeat(101), 6), /too long/);
+});
+
+test("a market data outage blocks deposits but not withdrawals", async () => {
+  vi.stubGlobal("fetch", async () => new Response("down", { status: 500 }));
+  const outage: Deps = { markets: getMarkets, read: async () => u256(10n ** 12n) };
+  assert.equal((await buildPlan(deposit, outage)).approved, false);
+  assert.equal((await buildPlan({ ...deposit, action: "withdraw" }, outage)).approved, true);
+  vi.unstubAllGlobals();
+});
+
+test("a plan expires by the client's own clock", () => {
+  const plan = { userAddress: "0x1", ttlSeconds: 300 } as Plan;
+  assert.equal(signBlocker(plan, "0x1", false, 1_000, 200_000), null);
+  assert.match(signBlocker(plan, "0x1", false, 1_000, 400_000)!, /expired/);
+});
+
+test("other BTC assets are not recorded as worthless", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ "wrapped-bitcoin": { usd: 50_000 } }));
+  const tbtc = VESU_LENDING_POOLS.find((p) => p.asset === "tBTC")!;
+  assert.equal(await convertToUsd(tbtc.assetAddress, String(10n ** 17n), tbtc.decimals), 5_000);
+  vi.unstubAllGlobals();
 });

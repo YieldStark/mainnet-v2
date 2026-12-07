@@ -60,6 +60,8 @@ export interface Plan {
   /** Unsigned calls for the user's wallet. Empty when the plan is rejected. */
   calls: StarknetCall[];
   expiresAt: string;
+  /** Lifetime from creation, for clients whose clock may differ from ours. */
+  ttlSeconds: number;
 }
 
 export interface Position {

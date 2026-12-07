@@ -63,3 +63,8 @@ dedicated one for production traffic.
 
 There is no rate limiting in the app. Add it at the edge (for example Vercel
 Firewall) before advertising the API.
+
+## Expiry and outages
+
+- A plan is valid for `ttlSeconds` from when you requested it. Measure that with your own clock; `expiresAt` is the server's.
+- If the Vesu API is unreachable, markets are returned with `null` figures and a `data-unavailable` flag. Deposit plans are rejected; withdrawals and position reads still work.

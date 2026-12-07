@@ -69,12 +69,22 @@ export function toMarkets(api: VesuApiMarket[]): Market[] {
 
 let cache: { at: number; markets: Market[] } | null = null;
 
+/**
+ * If the API is down, the venues are still returned with no figures: that fails
+ * every deposit rule, while withdrawals and position reads (which need only the
+ * addresses) keep working. Old data is never reused for decisions.
+ */
 export async function getMarkets(): Promise<Market[]> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.markets;
-  const res = await fetch(VESU_MARKETS_URL, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`Vesu API returned ${res.status}`);
-  const payload = (await res.json()) as { data?: VesuApiMarket[] };
-  if (!Array.isArray(payload.data)) throw new Error("Vesu API returned an unexpected shape");
-  cache = { at: Date.now(), markets: toMarkets(payload.data) };
-  return cache.markets;
+  try {
+    const res = await fetch(VESU_MARKETS_URL, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Vesu API returned ${res.status}`);
+    const payload = (await res.json()) as { data?: VesuApiMarket[] };
+    if (!Array.isArray(payload.data)) throw new Error("Vesu API returned an unexpected shape");
+    cache = { at: Date.now(), markets: toMarkets(payload.data) };
+    return cache.markets;
+  } catch (error) {
+    console.error("Vesu market data unavailable:", error);
+    return toMarkets([]);
+  }
 }

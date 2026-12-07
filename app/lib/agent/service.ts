@@ -165,6 +165,7 @@ export async function buildPlan(request: PlanRequest, deps: Deps = live): Promis
     warnings,
     calls: approved ? calls : [],
     expiresAt: new Date(Date.now() + PLAN_TTL_MS).toISOString(),
+    ttlSeconds: PLAN_TTL_MS / 1000,
   };
 }
 

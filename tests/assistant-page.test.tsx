@@ -14,6 +14,8 @@ vi.mock("~/stores/network-store", () => ({
   useNetworkStore: (pick: any) => pick({ currentNetwork: { explorerUrl: "https://x" } }),
 }));
 vi.mock("~/lib/utils/recordTransaction", () => records);
+const history = vi.hoisted(() => ({ saveLocalTransaction: vi.fn() }));
+vi.mock("~/lib/utils/transactionHistory", () => history);
 vi.mock("react-hot-toast", () => ({ default: toasts }));
 
 const market = {
@@ -36,13 +38,17 @@ const planFor = (body: any) => ({
   checks: [],
   warnings: [],
   calls: [{ contractAddress: "0x2", entrypoint: "approve", calldata: [] }],
-  expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  // A server clock far behind this device's must not expire a fresh plan.
+  expiresAt: new Date(Date.now() - 3_600_000).toISOString(),
+  ttlSeconds: 300,
 });
 
 let holdPlan: Promise<void>;
+let positionsStatus = 200;
 
 beforeEach(() => {
   holdPlan = Promise.resolve();
+  positionsStatus = 200;
   state.privacyMode = false;
   state.wallet = {
     address: A,
@@ -51,7 +57,11 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.includes("markets")) return Response.json({ markets: [market] });
-    if (url.includes("positions")) return Response.json({ positions: [], unavailableMarkets: [] });
+    if (url.includes("positions")) {
+      if (positionsStatus !== 200) return Response.json({ error: "positions down" }, { status: positionsStatus });
+      const held = url.includes("0xbbb") ? [{ marketId: "m1", asset: "USDC", amount: "7" }] : [];
+      return Response.json({ positions: held, unavailableMarkets: [] });
+    }
     await holdPlan;
     return Response.json(planFor(JSON.parse(String(init!.body))));
   });
@@ -78,6 +88,9 @@ test("a successful transaction is signed once and recorded", async () => {
   await sign();
   await waitFor(() => expect(records.recordDeposit).toHaveBeenCalledTimes(1));
   expect(state.wallet.execute).toHaveBeenCalledTimes(1);
+  expect(history.saveLocalTransaction).toHaveBeenCalledWith(
+    expect.objectContaining({ hash: "0xfeed", type: "deposit", from: A, amount: "5", status: "success" })
+  );
   expect(screen.queryByRole("button", { name: "Sign in wallet" })).toBeNull();
 });
 
@@ -99,6 +112,7 @@ test("a reverted transaction is not reported as success or recorded", async () =
   await waitFor(() => expect(toasts.error).toHaveBeenCalled());
   expect(toasts.success).not.toHaveBeenCalled();
   expect(records.recordDeposit).not.toHaveBeenCalled();
+  expect(history.saveLocalTransaction).not.toHaveBeenCalled();
 });
 
 test("the form is frozen while a plan is loading", async () => {
@@ -116,4 +130,20 @@ test("private mode cannot start a public transaction", async () => {
   await fillForm();
   expect((screen.getByRole("button", { name: /Review plan/ }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText(/Private mode is on/)).toBeTruthy();
+});
+
+const withdrawMode = () => fireEvent.change(screen.getByLabelText("Action"), { target: { value: "withdraw" } });
+
+test("positions follow a wallet account switch", async () => {
+  await fillForm();
+  state.wallet.address = "0xbbb";
+  expect(await screen.findByText(/Position in m1: 7 USDC/, {}, { timeout: 3000 })).toBeTruthy();
+});
+
+test("a failed position read does not block choosing a withdrawal", async () => {
+  positionsStatus = 502;
+  await fillForm();
+  await screen.findByText("positions down");
+  withdrawMode();
+  expect(screen.getByRole("option", { name: "Test Market" })).toBeTruthy();
 });
