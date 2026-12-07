@@ -15,6 +15,7 @@ interface PoolStats {
   /** Numeric forms for calculations. null = unknown. */
   apyPct: number | null;
   tvlUsd: number | null;
+  priceUsd: number | null;
 }
 
 interface BigIntValue {
@@ -188,6 +189,7 @@ export function toPoolStats(
       amount === null || utilization === null ? UNKNOWN : ((amount * utilization) / 100).toFixed(4),
     apyPct: supplyApy,
     tvlUsd,
+    priceUsd: price,
   };
 }
 

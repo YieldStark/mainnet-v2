@@ -18,6 +18,7 @@ export interface PoolData {
   totalBorrow: string;
   apyPct: number | null;
   tvlUsd: number | null;
+  priceUsd: number | null;
 }
 
 export function useVesuPoolData() {
