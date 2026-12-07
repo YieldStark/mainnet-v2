@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Check } from 'lucide-react'
-import { AreaChart, Area, ResponsiveContainer, Tooltip } from 'recharts'
 import { motion } from 'framer-motion'
 import { useVesuPoolData } from '~/hooks/useVesuPoolData'
 import { useTrovesStrategies } from '~/hooks/useTrovesStrategies'
@@ -17,37 +16,20 @@ import {
   getTrovesVaultTotalSupply,
   getTrovesVaultTotalAssets,
 } from '~/lib/services/troves'
-
-/** Approximate WBTC price in USD for user position valuation */
-const WBTC_PRICE_USD = 97_000
+import { valueHoldings, type Holding } from '~/lib/utils/positionValue'
 
 interface PositionCard {
   protocol: string
-  userPositionUsd: number
+  /** null = held but could not be valued. */
+  userPositionUsd: number | null
   apyDisplay: string
-  chartData: { name: string; value: number }[]
   logoPath: string
-  chartColor: string
-  gradientId: string
 }
 
-/** Parse apy string e.g. "5.00%" to number */
 function formatUsd(usd: number): string {
   if (usd >= 1e6) return `$${(usd / 1e6).toFixed(2)}M`
   if (usd >= 1e3) return `$${(usd / 1e3).toFixed(2)}K`
   return `$${usd.toFixed(2)}`
-}
-
-/** Build uptrend chart data: smooth rise from ~0 to current value */
-function uptrendChartData(currentValue: number, points = 12): { name: string; value: number }[] {
-  if (currentValue <= 0) {
-    return Array.from({ length: points }, (_, i) => ({ name: `${i + 1}`, value: 0 }))
-  }
-  return Array.from({ length: points }, (_, i) => {
-    const t = (i + 1) / points
-    const value = currentValue * t * t
-    return { name: `${i + 1}`, value: Math.round(value * 100) / 100 }
-  })
 }
 
 const CurrentPositions = () => {
@@ -56,8 +38,8 @@ const CurrentPositions = () => {
   const { poolsData: vesuPools, isLoading: vesuLoading } = useVesuPoolData()
   const { strategies: trovesWbtcStrategies, isLoading: trovesLoading } = useTrovesStrategies()
 
-  const [userVesuUsd, setUserVesuUsd] = useState(0)
-  const [userEkuboUsd, setUserEkuboUsd] = useState(0)
+  const [vesuHoldings, setVesuHoldings] = useState<Holding[]>([])
+  const [userEkuboUsd, setUserEkuboUsd] = useState<number | null>(0)
   const [userLoading, setUserLoading] = useState(true)
   const [positions, setPositions] = useState<PositionCard[]>([])
 
@@ -85,9 +67,16 @@ const CurrentPositions = () => {
     return totalTvl > 0 ? sum / totalTvl : null
   }, [trovesWbtcStrategies])
 
+  // Priced separately from the balance reads, so a price refresh does not
+  // re-read the chain.
+  const userVesuUsd = useMemo(
+    () => valueHoldings(vesuHoldings, vesuPools),
+    [vesuHoldings, vesuPools]
+  )
+
   useEffect(() => {
     if (!address || !currentNetwork.rpcUrl) {
-      setUserVesuUsd(0)
+      setVesuHoldings([])
       setUserEkuboUsd(0)
       setUserLoading(false)
       return
@@ -98,8 +87,9 @@ const CurrentPositions = () => {
     const rpcUrl = currentNetwork.rpcUrl
 
     const fetchUserPositions = async () => {
-      let vesuUsd = 0
+      const holdings: Holding[] = []
       let ekuboUsd = 0
+      let ekuboUnpriced = false
 
       try {
         for (const pool of VESU_LENDING_POOLS) {
@@ -111,14 +101,8 @@ const CurrentPositions = () => {
               pool.vTokenAddress,
               vTokenBalance
             )
-            const decimals = pool.decimals
-            const amount = Number(assetAmount) / 10 ** decimals
-            if (pool.asset === 'USDC') {
-              vesuUsd += amount
-            } else {
-              // WBTC and BTCfi assets (LBTC/tBTC/SolvBTC) are ~1 BTC in value.
-              vesuUsd += amount * WBTC_PRICE_USD
-            }
+            const amount = Number(assetAmount) / 10 ** pool.decimals
+            holdings.push({ vTokenAddress: pool.vTokenAddress, amount })
           } catch {
             // ignore per-pool errors
           }
@@ -134,6 +118,7 @@ const CurrentPositions = () => {
                 getTrovesVaultTotalSupply(rpcUrl, vaultAddr),
                 getTrovesVaultTotalAssets(rpcUrl, vaultAddr),
               ])
+              if (strategy.tvlUsd === null) ekuboUnpriced = true
               if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
                 const ratio = Number(shareBalance) / Number(totalSupply)
                 ekuboUsd += ratio * strategy.tvlUsd
@@ -145,8 +130,8 @@ const CurrentPositions = () => {
         }
       } finally {
         if (!cancelled) {
-          setUserVesuUsd(vesuUsd)
-          setUserEkuboUsd(ekuboUsd)
+          setVesuHoldings(holdings)
+          setUserEkuboUsd(ekuboUnpriced ? null : ekuboUsd)
           setUserLoading(false)
         }
       }
@@ -165,19 +150,13 @@ const CurrentPositions = () => {
         protocol: 'Vesu',
         userPositionUsd: userVesuUsd,
         apyDisplay: vesuWeightedApy === null ? '—' : `${vesuWeightedApy.toFixed(2)}%`,
-        chartData: uptrendChartData(userVesuUsd),
         logoPath: '/supported_platforms/vesu_brand.png',
-        chartColor: '#97FCE4',
-        gradientId: 'gradientVesu',
       },
       {
         protocol: 'Ekubo',
         userPositionUsd: userEkuboUsd,
         apyDisplay: ekuboWeightedApy === null ? '—' : `${ekuboWeightedApy.toFixed(2)}%`,
-        chartData: uptrendChartData(userEkuboUsd),
         logoPath: '/supported_platforms/ekubo.png',
-        chartColor: '#8B5CF6',
-        gradientId: 'gradientEkubo',
       },
     ])
   }, [protocolLoading, userVesuUsd, userEkuboUsd, vesuWeightedApy, ekuboWeightedApy])
@@ -223,7 +202,7 @@ const CurrentPositions = () => {
                 <div>
                   <p className="text-xs lg:text-sm text-gray-400 mb-1">Your position</p>
                   <span className="text-xl lg:text-2xl font-bold text-white">
-                    {formatUsd(position.userPositionUsd)}
+                    {position.userPositionUsd === null ? '—' : formatUsd(position.userPositionUsd)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -232,51 +211,6 @@ const CurrentPositions = () => {
                     {position.apyDisplay}
                   </span>
                 </div>
-              </div>
-
-              <div className="h-16 lg:h-20 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={position.chartData}
-                    margin={{ top: 5, right: 0, left: 0, bottom: 5 }}
-                  >
-                    <defs>
-                      <linearGradient
-                        id={position.gradientId}
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor={position.chartColor}
-                          stopOpacity={0.3}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor={position.chartColor}
-                          stopOpacity={0}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <Tooltip
-                      contentStyle={{ backgroundColor: '#0F1A1F', border: '1px solid #333' }}
-                      formatter={(value) => [formatUsd(Number(value ?? 0)), 'Value']}
-                      labelFormatter={() => 'Growth'}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="value"
-                      stroke={position.chartColor}
-                      fill={`url(#${position.gradientId})`}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 4, fill: position.chartColor }}
-                      isAnimationActive={true}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
               </div>
 
               <div className="flex justify-between items-center pt-2">

@@ -1,3 +1,4 @@
+import { valueHoldings } from "~/lib/utils/positionValue";
 import { expect, test, vi } from "vitest";
 import { VESU_LENDING_POOLS } from "~/lib/services/vesu";
 import { toPoolStats } from "~/lib/services/vesuPoolDataRPC";
@@ -19,6 +20,7 @@ test("TVL is converted to dollars", () => {
   expect(stats.tvl).toBe("$22.50K");
   expect(stats.tvlUsd).toBeCloseTo(22_500, 6);
   expect(stats.apy).toBe("1.50%");
+  expect(stats.priceUsd).toBeCloseTo(50_000, 6);
 });
 
 test("without a price the token is named, with no dollar sign", () => {
@@ -64,4 +66,17 @@ test("the Troves fallback shows no figures", async () => {
   const [strategy] = await fetchTrovesStrategies([stale]);
   expect([strategy.apy, strategy.tvlUsd]).toEqual([null, null]);
   vi.unstubAllGlobals();
+});
+
+test("positions are valued at each asset's live price", () => {
+  const pools = [
+    { vTokenAddress: "0xAA", priceUsd: 50_000 },
+    { vTokenAddress: "0xbb", priceUsd: 1 },
+    { vTokenAddress: "0xcc", priceUsd: null },
+  ];
+  expect(valueHoldings([{ vTokenAddress: "0xaa", amount: 0.5 }, { vTokenAddress: "0xbb", amount: 100 }], pools)).toBe(25_100);
+  expect(valueHoldings([], pools)).toBe(0);
+  // One unpriced holding makes the total unknown rather than understated.
+  expect(valueHoldings([{ vTokenAddress: "0xbb", amount: 100 }, { vTokenAddress: "0xcc", amount: 1 }], pools)).toBeNull();
+  expect(valueHoldings([{ vTokenAddress: "0xaa", amount: 1 }], [])).toBeNull();
 });
