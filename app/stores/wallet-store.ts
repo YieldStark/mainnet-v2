@@ -20,6 +20,8 @@ export type WalletState = {
   wallet: ConnectedWallet | null
   isConnected: boolean
   vaultAddress: string
+  /** Bumped on an account switch, so pages can start over. */
+  accountEpoch: number
   totalBalance: number
   vesuBalance: number
   ekuboBalance: number
@@ -47,6 +49,7 @@ export const defaultInitState: WalletState = {
   wallet: null,
   isConnected: false,
   vaultAddress: '',
+  accountEpoch: 0,
   totalBalance: 0,
   vesuBalance: 0,
   ekuboBalance: 0,
@@ -120,6 +123,7 @@ export const createWalletStore = (
       if (BigInt(live) === BigInt(vaultAddress)) return false
       set({
         vaultAddress: live,
+        accountEpoch: get().accountEpoch + 1,
         totalBalance: 0,
         vesuBalance: 0,
         ekuboBalance: 0,
@@ -132,7 +136,8 @@ export const createWalletStore = (
         const { vaultAddress } = get()
         if (rpcUrl && vaultAddress) {
           const balance = await fetchWbtcBalance(rpcUrl, vaultAddress)
-          set({ totalBalance: balance })
+          // The account may have changed while this was loading.
+          if (get().vaultAddress === vaultAddress) set({ totalBalance: balance })
         }
         if (get().privacySupported) {
           await get().refreshShieldedBalances()

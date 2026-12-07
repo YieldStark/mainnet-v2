@@ -9,7 +9,6 @@
     "typecheck": "react-router typegen && tsc",
     "test": "vitest run",
     "db:migrate": "tsx database/migrate.ts",
-    "db:update-values": "tsx database/update-values.ts",
     "db:copy-from-source": "tsx database/copy-from-source.ts"
   },
   "dependencies": {

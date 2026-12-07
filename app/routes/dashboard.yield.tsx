@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { TrendingUp, Info, RefreshCw } from "lucide-react";
 import { 
   VESU_LENDING_POOLS, 
@@ -12,6 +12,7 @@ import VesuLendModal from "~/components/ui/VesuLendModal";
 import VesuPositions from "~/components/dashboard/VesuPositions";
 import TrovesPositions from "~/components/dashboard/TrovesPositions";
 import { useWalletStore } from "~/providers/wallet-store-provider";
+import { pinAccount } from "~/lib/utils/pinAccount";
 import toast from "react-hot-toast";
 import { useVesuPoolData } from "~/hooks/useVesuPoolData";
 import { useNetworkStore } from "~/stores/network-store";
@@ -74,7 +75,11 @@ export default function YieldPage() {
   // Use vaultAddress from wallet store as the primary address source
   const address = vaultAddress;
   // Use wallet from wallet store as the account for transactions
-  const account = wallet as any;
+  // Every action signs and records with the account it started on.
+  const account = useMemo(
+    () => wallet && pinAccount(wallet as any),
+    [wallet, vaultAddress]
+  );
   
   // User token balances keyed by asset symbol (plus USDCe for Troves)
   const [balances, setBalances] = useState<Record<string, string>>({

@@ -1,3 +1,4 @@
+import { pinAccount } from "~/lib/utils/pinAccount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { VESU_LENDING_POOLS, convertSharesToAssets, getVTokenBalance } from "~/lib/services/vesu";
 import { createWalletStore, defaultInitState } from "~/stores/wallet-store";
@@ -68,4 +69,23 @@ test("a failed balance read throws instead of returning a figure", async () => {
   const rpc = "https://starknet-rpc.publicnode.com";
   await expect(getVTokenBalance(rpc, "0x1", "0x2")).rejects.toThrow();
   await expect(convertSharesToAssets(rpc, "0x1", 5n)).rejects.toThrow();
+});
+
+test("a flow started on one account cannot sign with another", async () => {
+  const wallet = {
+    address: "0xaaa",
+    sent: [] as string[],
+    execute(call: string) {
+      this.sent.push(call);
+    },
+  };
+  const pinned = pinAccount(wallet);
+  pinned.execute("approve");
+  wallet.address = "0xbbb"; // user switches while the approval confirms
+  expect(() => pinned.execute("deposit")).toThrow(/account changed/);
+  expect(wallet.sent).toEqual(["approve"]);
+  expect(pinned.address).toBe("0xaaa"); // records go to who started it
+  wallet.address = "0x0AAA";
+  pinned.execute("deposit");
+  expect(wallet.sent).toEqual(["approve", "deposit"]);
 });

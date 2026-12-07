@@ -75,7 +75,10 @@ export default function TrovesPositions({
               );
               if (shareBalance === 0n) return null;
 
-              const totalSupply = await getTrovesVaultTotalSupply(rpcUrl, vaultAddress);
+              // Without this the value is unknown, but the position and its
+              // Redeem button must stay.
+              const totalSupply = await getTrovesVaultTotalSupply(rpcUrl, vaultAddress)
+                .catch(() => null);
 
               const shareBalanceStr = shareBalance.toString();
               const shareDisplay =
@@ -84,7 +87,7 @@ export default function TrovesPositions({
                   : `0.${shareBalanceStr.padStart(8, "0")}`;
 
               let estimatedValueUsd = "—";
-              if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
+              if (totalSupply !== null && totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
                 const ratio = Number(shareBalance) / Number(totalSupply);
                 estimatedValueUsd = `$${(ratio * strategy.tvlUsd).toLocaleString(
                   undefined,
@@ -158,10 +161,12 @@ export default function TrovesPositions({
     );
   }
 
-  const totalValueUsd = positions.reduce((acc, p) => {
-    const num = parseFloat(p.estimatedValueUsd.replace(/[$,]/g, ""));
-    return acc + (Number.isNaN(num) ? 0 : num);
-  }, 0);
+  // A total that leaves something out would read as the whole.
+  const totalKnown = unread.length === 0 && positions.every((p) => p.estimatedValueUsd !== "—");
+  const totalValueUsd = positions.reduce(
+    (acc, p) => acc + (parseFloat(p.estimatedValueUsd.replace(/[$,]/g, "")) || 0),
+    0
+  );
 
   return (
     <div className="bg-[#101D22] rounded-4xl p-6">
@@ -186,7 +191,7 @@ export default function TrovesPositions({
       <div className="bg-[#0A1215] rounded-2xl p-4 mb-6">
         <p className="text-sm text-gray-400 mb-1">Total Position Value</p>
         <p className="text-3xl font-medium text-white mb-1">
-          ${totalValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          {totalKnown ? `$${totalValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
         </p>
         <p className="text-xs text-gray-500">
           Ekubo LP • Re7 / Troves
