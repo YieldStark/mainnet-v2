@@ -30,7 +30,8 @@ curl -X POST https://app.yieldstark.xyz/api/v1/plan \
 ## MCP
 
 Stateless Streamable HTTP at `/api/mcp`. Tools: `list_markets`,
-`recommend_market`, `get_positions`, `plan_transaction`.
+`recommend_market`, `get_positions`, `plan_transaction`. One message per request
+(no JSON-RPC batches), 16 KB at most.
 
 ```bash
 claude mcp add --transport http yieldstark https://app.yieldstark.xyz/api/mcp

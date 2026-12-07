@@ -130,3 +130,8 @@ test("a malformed limit fails the request instead of being ignored", async () =>
     await assert.rejects(buildPlan({ ...deposit, policy: policy as never }, deps(10n ** 12n)), /policy/);
   }
 });
+
+test("oversized amounts are refused as bad input", async () => {
+  assert.throws(() => toRaw("9".repeat(90), 18), /too large/);
+  assert.throws(() => toRaw("1".repeat(101), 6), /too long/);
+});

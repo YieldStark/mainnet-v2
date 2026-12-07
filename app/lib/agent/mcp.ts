@@ -6,8 +6,9 @@ import { z } from "zod";
 import { getMarkets } from "./markets";
 import { AgentError, buildPlan, getPositions, recommend } from "./service";
 
+// Strict, so a misspelled limit is rejected rather than silently dropped.
 const policy = z
-  .object({
+  .strictObject({
     maxAmountUsd: z.number().nonnegative(),
     maxUtilizationPct: z.number().nonnegative(),
     minSuppliedUsd: z.number().nonnegative(),
@@ -78,7 +79,17 @@ function createServer() {
   return server;
 }
 
+const MAX_BODY_BYTES = 16_384;
+
+const reject = (message: string, status: number) =>
+  Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message } }, { status });
+
 export async function handleMcp(request: Request): Promise<Response> {
+  const text = await request.clone().text();
+  if (text.length > MAX_BODY_BYTES) return reject("Request body is too large", 413);
+  // One message per request: a batch could fan out into hundreds of RPC calls.
+  if (text.trimStart().startsWith("[")) return reject("Batch requests are not supported", 400);
+
   const server = createServer();
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

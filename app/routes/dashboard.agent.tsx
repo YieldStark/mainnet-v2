@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useWalletStore } from "~/providers/wallet-store-provider";
 import { useNetworkStore } from "~/stores/network-store";
 import { recordDeposit, recordWithdrawal } from "~/lib/utils/recordTransaction";
+import { executionSucceeded, signBlocker } from "~/lib/agent/signing";
 import type { Market, Plan, PlanAction, Position } from "~/lib/agent/types";
 
 // Assisted mode: the agent proposes, the policy engine checks, the user signs.
@@ -29,6 +30,7 @@ export default function AgentPage() {
   const wallet = useWalletStore((state) => state.wallet);
   const address = useWalletStore((state) => state.vaultAddress);
   const isConnected = useWalletStore((state) => state.isConnected);
+  const privacyMode = useWalletStore((state) => state.privacyMode);
   const explorerUrl = useNetworkStore((state) => state.currentNetwork.explorerUrl);
 
   const [markets, setMarkets] = useState<Market[]>([]);
@@ -42,6 +44,8 @@ export default function AgentPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Bumped whenever the inputs or account change, to discard late responses.
+  const latest = useRef(0);
 
   useEffect(() => {
     api<{ markets: Market[] }>("/api/v1/markets")
@@ -50,40 +54,49 @@ export default function AgentPage() {
   }, [refresh]);
 
   useEffect(() => {
+    latest.current++;
     setPositions([]);
+    setUnavailable([]);
     setPlan(null);
     if (!address) return;
+    let stale = false;
     api<{ positions: Position[]; unavailableMarkets: string[] }>(`/api/v1/positions?address=${address}`)
       .then((r) => {
+        if (stale) return;
         setPositions(r.positions);
         setUnavailable(r.unavailableMarkets);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => !stale && setError(e.message));
+    return () => {
+      stale = true;
+    };
   }, [address, refresh]);
 
   // Any edit invalidates the reviewed plan, so what is signed is what is shown.
   const edit = <T,>(set: (v: T) => void) => (value: T) => {
+    latest.current++;
     set(value);
     setPlan(null);
     setError("");
   };
 
   const review = async () => {
+    const request = ++latest.current;
     setBusy(true);
     setError("");
     setPlan(null);
     try {
-      setPlan(
-        await api<Plan>("/api/v1/plan", {
-          action,
-          marketId,
-          amount,
-          userAddress: address,
-          policy: maxUsd ? { maxAmountUsd: Number(maxUsd) } : undefined,
-        })
-      );
+      const result = await api<Plan>("/api/v1/plan", {
+        action,
+        marketId,
+        amount,
+        // The account that will sign, which may differ from the one at connect.
+        userAddress: (wallet as any)?.address ?? address,
+        policy: maxUsd ? { maxAmountUsd: Number(maxUsd) } : undefined,
+      });
+      if (request === latest.current) setPlan(result);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === latest.current) setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -93,9 +106,10 @@ export default function AgentPage() {
     if (!plan?.approved) return;
     const account = wallet as any;
     if (!account?.execute) return toast.error("Reconnect your wallet to sign");
-    if (Date.now() > Date.parse(plan.expiresAt)) {
+    const blocker = signBlocker(plan, account.address, privacyMode);
+    if (blocker) {
       setPlan(null);
-      return toast.error("Plan expired. Review it again.");
+      return toast.error(blocker);
     }
     setBusy(true);
     let hash = "";
@@ -106,11 +120,16 @@ export default function AgentPage() {
       setPlan(null);
       setAmount("");
       toast.loading("Waiting for confirmation…", { id: "agent-tx" });
-      await account.waitForTransaction(hash, {
+      const receipt = await account.waitForTransaction(hash, {
         retryInterval: 5000,
+        retries: 36, // about three minutes
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
-        timeout: 180000,
       });
+      if (!executionSucceeded(receipt)) {
+        toast.error(explorerLink(hash, "Transaction reverted"), { id: "agent-tx", duration: 15000 });
+        setRefresh((n) => n + 1);
+        return;
+      }
       const record = signed.action === "deposit" ? recordDeposit : recordWithdrawal;
       await record({
         transactionHash: hash,
@@ -195,6 +214,11 @@ export default function AgentPage() {
               ))}
             </ul>
           )}
+          {privacyMode && (
+            <p className="text-sm text-yellow-400">
+              Private mode is on. The Assistant only makes public transactions, so turn it off to continue.
+            </p>
+          )}
           {unavailable.length > 0 && (
             <p className="text-sm text-yellow-400">Could not read positions for: {unavailable.join(", ")}</p>
           )}
@@ -202,6 +226,7 @@ export default function AgentPage() {
             <label className="text-sm text-gray-400">
               Action
               <select
+                disabled={busy}
                 className={input}
                 value={action}
                 onChange={(e) => {
@@ -215,7 +240,8 @@ export default function AgentPage() {
             </label>
             <label className="text-sm text-gray-400">
               Market
-              <select className={input} value={marketId} onChange={(e) => edit(setMarketId)(e.target.value)}>
+              <select disabled={busy}
+                className={input} value={marketId} onChange={(e) => edit(setMarketId)(e.target.value)}>
                 <option value="">Select…</option>
                 {choices.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -226,14 +252,16 @@ export default function AgentPage() {
             </label>
             <label className="text-sm text-gray-400">
               Amount
-              <input className={input} inputMode="decimal" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
+              <input disabled={busy}
+                className={input} inputMode="decimal" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
             </label>
             <label className="text-sm text-gray-400">
               Your deposit limit (USD)
-              <input className={input} inputMode="decimal" value={maxUsd} onChange={(e) => edit(setMaxUsd)(e.target.value)} />
+              <input disabled={busy}
+                className={input} inputMode="decimal" value={maxUsd} onChange={(e) => edit(setMaxUsd)(e.target.value)} />
             </label>
           </div>
-          <button className={button} onClick={review} disabled={busy || !marketId || !amount}>
+          <button className={button} onClick={review} disabled={busy || privacyMode || !marketId || !amount}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             Review plan
           </button>
@@ -243,6 +271,9 @@ export default function AgentPage() {
               <p className="text-white font-medium">
                 {plan.action === "deposit" ? "Deposit" : "Withdraw"} {plan.amount} {plan.market.asset.symbol} ·{" "}
                 {plan.market.name} · base APY {pct(plan.market.supplyApyPct)}
+              </p>
+              <p className="text-xs text-gray-400 break-all">
+                {plan.action === "deposit" ? "Shares go to" : "Funds go to"} {plan.userAddress}
               </p>
               <ul className="text-sm space-y-1">
                 {plan.checks.map((c) => (
@@ -256,7 +287,7 @@ export default function AgentPage() {
                 <p key={w} className="text-sm text-yellow-400">{w}</p>
               ))}
               {plan.approved ? (
-                <button className={button} onClick={sign} disabled={busy}>
+                <button className={button} onClick={sign} disabled={busy || privacyMode}>
                   Sign in wallet
                 </button>
               ) : (
