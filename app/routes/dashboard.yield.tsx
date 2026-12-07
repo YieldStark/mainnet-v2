@@ -90,6 +90,8 @@ export default function YieldPage() {
 
   // Fetch user token balances and deposited amounts
   useEffect(() => {
+    // Another account's late results must not replace this one's.
+    let cancelled = false;
     const fetchBalances = async () => {
       console.log("Wallet status:", { 
         vaultAddress, 
@@ -138,6 +140,7 @@ export default function YieldPage() {
         assetEntries.forEach(([symbol], index) => {
           nextBalances[symbol] = assetBalances[index];
         });
+        if (cancelled) return;
         setBalances(nextBalances);
 
         // Fetch deposited amounts (vToken balances converted to assets)
@@ -163,9 +166,10 @@ export default function YieldPage() {
               depositedAmounts[pool.id] = "0";
             }
           } catch (err) {
-            depositedAmounts[pool.id] = "0";
+            depositedAmounts[pool.id] = "—"; // unreadable, not zero
           }
         }
+        if (cancelled) return;
         setDepositedBalances(depositedAmounts);
       } catch (error) {
         console.error("Failed to fetch token balances:", error);
@@ -175,6 +179,9 @@ export default function YieldPage() {
     };
 
     fetchBalances();
+    return () => {
+      cancelled = true;
+    };
   }, [address, currentNetwork.rpcUrl, refreshPositions]);
 
   useEffect(() => {
@@ -197,7 +204,7 @@ export default function YieldPage() {
           );
           depositedAmounts[pool.id] = formatUnits(assetAmount, pool.decimals);
         } catch {
-          depositedAmounts[pool.id] = "0";
+          depositedAmounts[pool.id] = "—";
         }
       }
       setDepositedBalances((prev) => ({ ...prev, ...depositedAmounts }));

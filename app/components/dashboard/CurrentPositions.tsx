@@ -14,7 +14,6 @@ import {
   getVaultAddress,
   getTrovesVaultShareBalance,
   getTrovesVaultTotalSupply,
-  getTrovesVaultTotalAssets,
 } from '~/lib/services/troves'
 import { valueHoldings, type Holding } from '~/lib/utils/positionValue'
 
@@ -38,7 +37,8 @@ const CurrentPositions = () => {
   const { poolsData: vesuPools, isLoading: vesuLoading } = useVesuPoolData()
   const { strategies: trovesWbtcStrategies, isLoading: trovesLoading } = useTrovesStrategies()
 
-  const [vesuHoldings, setVesuHoldings] = useState<Holding[]>([])
+  /** null = a balance could not be read. */
+  const [vesuHoldings, setVesuHoldings] = useState<Holding[] | null>([])
   const [userEkuboUsd, setUserEkuboUsd] = useState<number | null>(0)
   const [userLoading, setUserLoading] = useState(true)
   const [positions, setPositions] = useState<PositionCard[]>([])
@@ -70,7 +70,7 @@ const CurrentPositions = () => {
   // Priced separately from the balance reads, so a price refresh does not
   // re-read the chain.
   const userVesuUsd = useMemo(
-    () => valueHoldings(vesuHoldings, vesuPools),
+    () => (vesuHoldings === null ? null : valueHoldings(vesuHoldings, vesuPools)),
     [vesuHoldings, vesuPools]
   )
 
@@ -90,6 +90,7 @@ const CurrentPositions = () => {
       const holdings: Holding[] = []
       let ekuboUsd = 0
       let ekuboUnpriced = false
+      let vesuUnread = false
 
       try {
         for (const pool of VESU_LENDING_POOLS) {
@@ -104,7 +105,7 @@ const CurrentPositions = () => {
             const amount = Number(assetAmount) / 10 ** pool.decimals
             holdings.push({ vTokenAddress: pool.vTokenAddress, amount })
           } catch {
-            // ignore per-pool errors
+            vesuUnread = true
           }
         }
 
@@ -114,23 +115,20 @@ const CurrentPositions = () => {
               const vaultAddr = getVaultAddress(strategy)
               const shareBalance = await getTrovesVaultShareBalance(rpcUrl, vaultAddr, address)
               if (shareBalance === 0n) continue
-              const [totalSupply, totalAssets] = await Promise.all([
-                getTrovesVaultTotalSupply(rpcUrl, vaultAddr),
-                getTrovesVaultTotalAssets(rpcUrl, vaultAddr),
-              ])
+              const totalSupply = await getTrovesVaultTotalSupply(rpcUrl, vaultAddr)
               if (strategy.tvlUsd === null) ekuboUnpriced = true
               if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
                 const ratio = Number(shareBalance) / Number(totalSupply)
                 ekuboUsd += ratio * strategy.tvlUsd
               }
             } catch {
-              // ignore per-strategy errors
+              ekuboUnpriced = true
             }
           }
         }
       } finally {
         if (!cancelled) {
-          setVesuHoldings(holdings)
+          setVesuHoldings(vesuUnread ? null : holdings)
           setUserEkuboUsd(ekuboUnpriced ? null : ekuboUsd)
           setUserLoading(false)
         }

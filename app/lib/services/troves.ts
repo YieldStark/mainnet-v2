@@ -21,20 +21,17 @@ export async function getTrovesVaultShareBalance(
   vaultAddress: string,
   userAddress: string
 ): Promise<bigint> {
-  try {
-    const provider = createRpcProvider(rpcUrl);
-    const result = await provider.callContract({
-      contractAddress: vaultAddress,
-      entrypoint: "balance_of",
-      calldata: [userAddress],
-    });
-    const arr: string[] = Array.isArray(result)
-      ? result
-      : (result as { result?: string[] })?.result ?? [];
-    return parseUint256OrFelt(arr);
-  } catch {
-    return 0n;
-  }
+  const provider = createRpcProvider(rpcUrl);
+  const result = await provider.callContract({
+    contractAddress: vaultAddress,
+    entrypoint: "balance_of",
+    calldata: [userAddress],
+  });
+  const arr: string[] = Array.isArray(result)
+    ? result
+    : (result as { result?: string[] })?.result ?? [];
+  if (arr.length === 0) throw new Error("getTrovesVaultShareBalance: unexpected response");
+  return parseUint256OrFelt(arr);
 }
 
 /** Call vault's total_assets (if ERC4626-like) for share-to-value ratio. Handles uint256 or single felt. */
@@ -63,20 +60,17 @@ export async function getTrovesVaultTotalSupply(
   rpcUrl: string,
   vaultAddress: string
 ): Promise<bigint> {
-  try {
-    const provider = createRpcProvider(rpcUrl);
-    const result = await provider.callContract({
-      contractAddress: vaultAddress,
-      entrypoint: "total_supply",
-      calldata: [],
-    });
-    const arr: string[] = Array.isArray(result)
-      ? result
-      : (result as { result?: string[] })?.result ?? [];
-    return parseUint256OrFelt(arr);
-  } catch {
-    return 0n;
-  }
+  const provider = createRpcProvider(rpcUrl);
+  const result = await provider.callContract({
+    contractAddress: vaultAddress,
+    entrypoint: "total_supply",
+    calldata: [],
+  });
+  const arr: string[] = Array.isArray(result)
+    ? result
+    : (result as { result?: string[] })?.result ?? [];
+  if (arr.length === 0) throw new Error("getTrovesVaultTotalSupply: unexpected response");
+  return parseUint256OrFelt(arr);
 }
 
 /** Convert shares to liquidity (assets). Use for max withdraw when vault exposes this. */
