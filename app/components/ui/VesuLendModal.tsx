@@ -83,7 +83,7 @@ export default function VesuLendModal({
   };
 
   const handleMaxClick = () => {
-    setAmount(maxBalance);
+    if (maxBalance !== "—") setAmount(maxBalance);
   };
 
   const getRiskColor = (risk: string) => {
@@ -115,7 +115,8 @@ export default function VesuLendModal({
         </div>
 
         {/* Mode Toggle */}
-        {onWithdraw && parseFloat(depositedBalance) > 0 && (
+        {/* Offered when the deposit is unknown too; the chain enforces the limit. */}
+        {onWithdraw && (depositedBalance === "—" || parseFloat(depositedBalance) > 0) && (
           <div className="flex gap-2 mb-4">
             <button
               onClick={() => setCurrentMode("deposit")}

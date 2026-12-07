@@ -4,6 +4,11 @@ DeFi yield optimization on Starknet. React Router v7, Starknet React, Vesu lendi
 
 **STRK20 Private Sprint entry (IDEA-16):** optional **private yield mode** — shield assets, lend on Vesu privately, swap on AVNU, and send note-to-note transfers. Built on the [Starknet Wallet API](https://strk20.starknet.io/docs/starknet-wallet-api/overview); viewing keys never leave [Ready](https://ready.co).
 
+## Agent API
+
+AI agents can read lending markets and prepare unsigned transactions over HTTP or MCP, and the dashboard **Assistant** page uses the same engine. See [docs/AGENT_API.md](docs/AGENT_API.md).
+
+
 ## Tech Stack
 
 - React Router v7, Tailwind CSS, Zustand

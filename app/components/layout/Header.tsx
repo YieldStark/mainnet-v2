@@ -50,6 +50,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     connectWallet,
     disconnectWallet,
     updateBalances,
+    syncAccount,
     privacySupported,
     privacyMode,
   } = useWalletStore((state) => state)
@@ -79,6 +80,15 @@ const Header = ({ onMenuClick }: HeaderProps) => {
 
     checkExistingConnection()
   }, [currentNetwork.rpcUrl])
+
+  // The wallet object changes its own address when the user switches account,
+  // without re-rendering anything, so check it periodically.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (syncAccount()) updateBalances(currentNetwork.rpcUrl)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [currentNetwork.rpcUrl, syncAccount, updateBalances])
 
   const handleConnectWallet = async () => {
     try {

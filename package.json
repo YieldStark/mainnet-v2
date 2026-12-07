@@ -9,12 +9,12 @@
     "typecheck": "react-router typegen && tsc",
     "test": "vitest run",
     "db:migrate": "tsx database/migrate.ts",
-    "db:update-values": "tsx database/update-values.ts",
     "db:copy-from-source": "tsx database/copy-from-source.ts"
   },
   "dependencies": {
     "@avnu/avnu-sdk": "^4.2.0",
     "@layerswap/widget-js": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@react-router/node": "7.12.0",
     "@react-router/serve": "7.12.0",
     "@starknet-io/get-starknet": "^4.0.7",
@@ -42,15 +42,19 @@
     "starknet": "^10.4.0",
     "viem": "^2.55.10",
     "wagmi": "^3.7.5",
+    "zod": "^4.6.7",
     "zustand": "4.5.7"
   },
   "devDependencies": {
     "@react-router/dev": "7.12.0",
     "@tailwindcss/vite": "^4.1.13",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "jsdom": "^26.1.0",
     "tailwindcss": "^4.1.13",
     "tsx": "^4.21.0",
     "typescript": "^5.9.2",

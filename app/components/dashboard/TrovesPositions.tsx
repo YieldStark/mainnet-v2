@@ -5,7 +5,6 @@ import {
   getVaultAddress,
   getTrovesVaultShareBalance,
   getTrovesVaultTotalSupply,
-  getTrovesVaultTotalAssets,
   type TrovesStrategy,
 } from "~/lib/services/troves";
 import { useNetworkStore } from "~/stores/network-store";
@@ -33,6 +32,7 @@ export default function TrovesPositions({
 }: TrovesPositionsProps) {
   const [positions, setPositions] = useState<TrovesPosition[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [unread, setUnread] = useState<string[]>([]);
   const [strategies, setStrategies] = useState<TrovesStrategy[]>([]);
   const address = useWalletStore((state) => state.vaultAddress);
   const currentNetwork = useNetworkStore((state) => state.currentNetwork);
@@ -48,6 +48,7 @@ export default function TrovesPositions({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchPositions = async () => {
       if (!address) {
         setPositions([]);
@@ -62,44 +63,53 @@ export default function TrovesPositions({
       const rpcUrl = currentNetwork.rpcUrl;
 
       try {
+        const failed: string[] = [];
         const results = await Promise.all(
           strategies.map(async (strategy) => {
-            const vaultAddress = getVaultAddress(strategy);
-            const shareBalance = await getTrovesVaultShareBalance(
-              rpcUrl,
-              vaultAddress,
-              address
-            );
-            if (shareBalance === 0n) return null;
+            try {
+              const vaultAddress = getVaultAddress(strategy);
+              const shareBalance = await getTrovesVaultShareBalance(
+                rpcUrl,
+                vaultAddress,
+                address
+              );
+              if (shareBalance === 0n) return null;
 
-            const [totalSupply, totalAssets] = await Promise.all([
-              getTrovesVaultTotalSupply(rpcUrl, vaultAddress),
-              getTrovesVaultTotalAssets(rpcUrl, vaultAddress),
-            ]);
+              // Without this the value is unknown, but the position and its
+              // Redeem button must stay.
+              const totalSupply = await getTrovesVaultTotalSupply(rpcUrl, vaultAddress)
+                .catch(() => null);
 
-            const shareBalanceStr = shareBalance.toString();
-            const shareDisplay =
-              shareBalanceStr.length > 8
-                ? `${shareBalanceStr.slice(0, -8)}.${shareBalanceStr.slice(-8)}`
-                : `0.${shareBalanceStr.padStart(8, "0")}`;
+              const shareBalanceStr = shareBalance.toString();
+              const shareDisplay =
+                shareBalanceStr.length > 8
+                  ? `${shareBalanceStr.slice(0, -8)}.${shareBalanceStr.slice(-8)}`
+                  : `0.${shareBalanceStr.padStart(8, "0")}`;
 
-            let estimatedValueUsd = "—";
-            if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
-              const ratio = Number(shareBalance) / Number(totalSupply);
-              estimatedValueUsd = `$${(ratio * strategy.tvlUsd).toLocaleString(
-                undefined,
-                { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-              )}`;
+              let estimatedValueUsd = "—";
+              if (totalSupply !== null && totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
+                const ratio = Number(shareBalance) / Number(totalSupply);
+                estimatedValueUsd = `$${(ratio * strategy.tvlUsd).toLocaleString(
+                  undefined,
+                  { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                )}`;
+              }
+
+              return {
+                strategy,
+                shareBalance: shareDisplay,
+                shareBalanceRaw: shareBalance,
+                estimatedValueUsd,
+              };
+            } catch (error) {
+              console.error(`TrovesPositions: ${strategy.name}:`, error);
+              failed.push(strategy.name);
+              return null;
             }
-
-            return {
-              strategy,
-              shareBalance: shareDisplay,
-              shareBalanceRaw: shareBalance,
-              estimatedValueUsd,
-            };
           })
         );
+        if (cancelled) return;
+        setUnread(failed);
 
         setPositions(
           results.filter((p): p is TrovesPosition => p !== null)
@@ -113,6 +123,9 @@ export default function TrovesPositions({
     };
 
     fetchPositions();
+    return () => {
+      cancelled = true;
+    };
   }, [address, currentNetwork.rpcUrl, strategies.length, refreshTrigger]);
 
   if (isLoading) {
@@ -129,7 +142,7 @@ export default function TrovesPositions({
     );
   }
 
-  if (positions.length === 0) {
+  if (positions.length === 0 && unread.length === 0) {
     return (
       <div className="bg-[#101D22] rounded-4xl p-6">
         <h2 className="text-xl font-medium text-white mb-4">
@@ -148,10 +161,12 @@ export default function TrovesPositions({
     );
   }
 
-  const totalValueUsd = positions.reduce((acc, p) => {
-    const num = parseFloat(p.estimatedValueUsd.replace(/[$,]/g, ""));
-    return acc + (Number.isNaN(num) ? 0 : num);
-  }, 0);
+  // A total that leaves something out would read as the whole.
+  const totalKnown = unread.length === 0 && positions.every((p) => p.estimatedValueUsd !== "—");
+  const totalValueUsd = positions.reduce(
+    (acc, p) => acc + (parseFloat(p.estimatedValueUsd.replace(/[$,]/g, "")) || 0),
+    0
+  );
 
   return (
     <div className="bg-[#101D22] rounded-4xl p-6">
@@ -167,11 +182,16 @@ export default function TrovesPositions({
           <ExternalLink size={14} />
         </a>
       </div>
+      {unread.length > 0 && (
+        <p className="text-sm text-yellow-400 mb-4">
+          Could not read: {unread.join(", ")}. A position there may be missing.
+        </p>
+      )}
 
       <div className="bg-[#0A1215] rounded-2xl p-4 mb-6">
         <p className="text-sm text-gray-400 mb-1">Total Position Value</p>
         <p className="text-3xl font-medium text-white mb-1">
-          ${totalValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          {totalKnown ? `$${totalValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
         </p>
         <p className="text-xs text-gray-500">
           Ekubo LP • Re7 / Troves

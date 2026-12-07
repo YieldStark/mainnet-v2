@@ -25,6 +25,7 @@ interface VesuPositionsProps {
 export default function VesuPositions({ onManagePosition }: VesuPositionsProps) {
   const [positions, setPositions] = useState<VesuPosition[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [unread, setUnread] = useState<string[]>([]);
   const address = useWalletStore((state) => state.vaultAddress);
   const currentNetwork = useNetworkStore((state) => state.currentNetwork);
   const { poolsData } = useVesuPoolData();
@@ -46,6 +47,7 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
 
       console.log("VesuPositions: Fetching positions for address:", address);
       setIsLoading(true);
+      const failed: string[] = [];
 
       try {
         const rpcUrl = currentNetwork.rpcUrl;
@@ -104,6 +106,7 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
             };
           } catch (error) {
             console.error(`Failed to fetch position for ${pool.name}:`, error);
+            failed.push(pool.name);
             return null;
           }
         });
@@ -114,6 +117,8 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
         );
 
         console.log("VesuPositions: Found positions:", validPositions.length);
+        if (cancelled) return;
+        setUnread(failed);
         setPositions(validPositions);
       } catch (error) {
         console.error("VesuPositions: Failed to fetch positions:", error);
@@ -122,11 +127,18 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
       }
     };
 
+    // Another account's late results must not replace this one's.
+    let cancelled = false;
+    setPositions([]);
+    setUnread([]);
     fetchPositions();
 
     // Refresh positions every 30 seconds
     const interval = setInterval(fetchPositions, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [address, currentNetwork.rpcUrl]);
 
   if (isLoading) {
@@ -143,7 +155,7 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
     );
   }
 
-  if (positions.length === 0) {
+  if (positions.length === 0 && unread.length === 0) {
     return (
       <div className="bg-[#101D22] rounded-4xl p-6">
         <h2 className="text-xl font-medium text-white mb-4">
@@ -171,6 +183,11 @@ export default function VesuPositions({ onManagePosition }: VesuPositionsProps) 
     <div className="bg-[#101D22] rounded-4xl p-6">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-xl font-medium text-white">Your Vesu Positions</h2>
+        {unread.length > 0 && (
+          <p className="text-sm text-yellow-400 mb-4">
+            Could not read: {unread.join(", ")}. A position there may be missing.
+          </p>
+        )}
         <a
           href="https://app.vesu.xyz/"
           target="_blank"

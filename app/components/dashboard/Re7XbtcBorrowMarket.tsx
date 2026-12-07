@@ -4,6 +4,7 @@ import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
 import { approveToken, checkAllowance, MAX_UINT256 } from "~/lib/utils/tokenApproval";
 import { useNetworkStore } from "~/stores/network-store";
 import { useWalletStore } from "~/providers/wallet-store-provider";
+import { pinAccount } from "~/lib/utils/pinAccount";
 import {
   type VesuXbtcCollateralOption,
   computeRepayDebtDelta,
@@ -47,8 +48,13 @@ export default function Re7XbtcBorrowMarket({
   refreshNonce = 0,
   onTxComplete,
 }: Re7XbtcBorrowMarketProps) {
-  const wallet = useWalletStore((state) => state.wallet) as any;
+  const connectedWallet = useWalletStore((state) => state.wallet) as any;
   const address = useWalletStore((state) => state.vaultAddress);
+  // Every action signs and records with the account it started on.
+  const wallet = useMemo(
+    () => connectedWallet && pinAccount(connectedWallet),
+    [connectedWallet, address]
+  );
   const currentNetwork = useNetworkStore((state) => state.currentNetwork);
 
   const [selectedCollateral, setSelectedCollateral] = useState(collateralOptions[0].address);

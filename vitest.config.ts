@@ -4,5 +4,5 @@ import tsconfigPaths from "vite-tsconfig-paths";
 // Separate from vite.config.ts so tests do not load the React Router plugin.
 export default defineConfig({
   plugins: [tsconfigPaths()],
-  test: { include: ["tests/**/*.test.ts"] },
+  test: { include: ["tests/**/*.test.{ts,tsx}"] },
 });
