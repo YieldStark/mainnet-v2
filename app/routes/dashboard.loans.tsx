@@ -30,6 +30,7 @@ import VesuBorrowModal from "~/components/ui/VesuBorrowModal";
 import VesuLoanManageModal from "~/components/ui/VesuLoanManageModal";
 import VesuPrimeBorrowModal from "~/components/ui/VesuPrimeBorrowModal";
 import Re7XbtcBorrowMarket from "~/components/dashboard/Re7XbtcBorrowMarket";
+import { waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 const WBTC_DECIMALS = 8;
 const USDC_DECIMALS = 6;
@@ -650,7 +651,7 @@ export default function LoansPage() {
           VESU_RE7_USDC_CORE_BORROW.poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -665,7 +666,7 @@ export default function LoansPage() {
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -711,7 +712,7 @@ export default function LoansPage() {
           VESU_PRIME_WBTC_USDT_BORROW.poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -731,7 +732,7 @@ export default function LoansPage() {
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -767,7 +768,7 @@ export default function LoansPage() {
         VESU_PRIME_WBTC_USDT_BORROW.poolAddress,
         MAX_UINT256
       );
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -788,7 +789,7 @@ export default function LoansPage() {
       primeWbtcUsdtRepay.debtDelta,
       primeWbtcUsdtRepay.debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -821,7 +822,7 @@ export default function LoansPage() {
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -866,7 +867,7 @@ export default function LoansPage() {
           VESU_RE7_USDC_PRIME_BORROW.poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -886,7 +887,7 @@ export default function LoansPage() {
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -922,7 +923,7 @@ export default function LoansPage() {
         VESU_RE7_USDC_PRIME_BORROW.poolAddress,
         MAX_UINT256
       );
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -943,7 +944,7 @@ export default function LoansPage() {
       re7UsdcPrimeRepay.debtDelta,
       re7UsdcPrimeRepay.debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -976,7 +977,7 @@ export default function LoansPage() {
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1021,7 +1022,7 @@ export default function LoansPage() {
           VESU_PRIME_POOL.poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -1039,7 +1040,7 @@ export default function LoansPage() {
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1075,7 +1076,7 @@ export default function LoansPage() {
         VESU_PRIME_POOL.poolAddress,
         MAX_UINT256
       );
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -1094,7 +1095,7 @@ export default function LoansPage() {
       primeRepay.debtDelta,
       primeRepay.debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1129,7 +1130,7 @@ export default function LoansPage() {
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1174,7 +1175,7 @@ export default function LoansPage() {
           VESU_RE7_XBTC_POOL.poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -1192,7 +1193,7 @@ export default function LoansPage() {
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1228,7 +1229,7 @@ export default function LoansPage() {
         VESU_RE7_XBTC_POOL.poolAddress,
         MAX_UINT256
       );
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -1247,7 +1248,7 @@ export default function LoansPage() {
       xbtcRepay.debtDelta,
       xbtcRepay.debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1282,7 +1283,7 @@ export default function LoansPage() {
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1328,7 +1329,7 @@ export default function LoansPage() {
         VESU_RE7_USDC_CORE_BORROW.poolAddress,
         MAX_UINT256
       );
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -1347,7 +1348,7 @@ export default function LoansPage() {
       coreRepay.debtDelta,
       coreRepay.debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -1380,7 +1381,7 @@ export default function LoansPage() {
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,

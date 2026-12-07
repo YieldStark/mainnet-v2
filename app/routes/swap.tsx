@@ -19,6 +19,7 @@ import toast from 'react-hot-toast'
 import { recordSwap } from '~/lib/utils/recordTransaction'
 import PrivacyModeToggle from '~/components/ui/PrivacyModeToggle'
 import { readShielded } from '~/lib/services/strk20'
+import { confirmSubmitted } from '~/lib/utils/waitForSuccess'
 
 const BATCH_SIZE = 10
 const QUOTE_DEBOUNCE_MS = 400
@@ -202,9 +203,13 @@ export default function SwapPage() {
       const { transactionHash } = privacyMode
         ? await runPrivateSwap({ account: wallet, quote })
         : await runSwap({ provider: account, quote })
-      toast.success('Swap complete')
-      
-      const recordResult = await recordSwap({
+      toast.loading('Swap submitted, confirming…', { id: 'swap-status' })
+      // Throws if reverted, so a failed swap is never recorded.
+      const status = await confirmSubmitted(wallet, transactionHash)
+      if (status === 'success') toast.success('Swap complete', { id: 'swap-status' })
+      else toast('Swap submitted but not confirmed yet. Check the explorer.', { id: 'swap-status' })
+
+      const recordResult = status !== 'success' ? { success: true } : await recordSwap({
         transactionHash,
         timestamp: Math.floor(Date.now() / 1000),
         userAddress: vaultAddress,
@@ -228,7 +233,7 @@ export default function SwapPage() {
       setBalanceRefreshKey((k) => k + 1)
     } catch (e) {
       console.error(e)
-      toast.error(e instanceof Error ? e.message : 'Swap failed')
+      toast.error(e instanceof Error ? e.message : 'Swap failed', { id: 'swap-status' })
     } finally {
       setSwapping(false)
     }

@@ -7,6 +7,7 @@
     "dev": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
+    "test": "vitest run",
     "db:migrate": "tsx database/migrate.ts",
     "db:update-values": "tsx database/update-values.ts",
     "db:copy-from-source": "tsx database/copy-from-source.ts"
@@ -54,7 +55,8 @@
     "tsx": "^4.21.0",
     "typescript": "^5.9.2",
     "vite": "^7.1.7",
-    "vite-tsconfig-paths": "^5.1.4"
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^3.2.7"
   },
   "overrides": {
     "zustand": "4.5.7",

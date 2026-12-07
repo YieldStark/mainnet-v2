@@ -84,7 +84,7 @@ export default function TrovesPositions({
                 : `0.${shareBalanceStr.padStart(8, "0")}`;
 
             let estimatedValueUsd = "—";
-            if (totalSupply > 0n && strategy.tvlUsd > 0) {
+            if (totalSupply > 0n && strategy.tvlUsd !== null && strategy.tvlUsd > 0) {
               const ratio = Number(shareBalance) / Number(totalSupply);
               estimatedValueUsd = `$${(ratio * strategy.tvlUsd).toLocaleString(
                 undefined,

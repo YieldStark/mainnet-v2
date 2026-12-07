@@ -8,7 +8,7 @@ DeFi yield optimization on Starknet. React Router v7, Starknet React, Vesu lendi
 
 - React Router v7, Tailwind CSS, Zustand
 - starknet.js `^10.4` (Wallet API 0.10.3+), `@avnu/avnu-sdk` `^4.2`
-- Starknet mainnet RPC (Lava / Nethermind / dRPC)
+- Starknet mainnet RPC (PublicNode / ZAN)
 - Vesu Protocol (lending), AVNU (swaps), TrovesFi (yield)
 - STRK20 pool + Vesu lending anonymizer (mainnet)
 
@@ -115,8 +115,8 @@ docs/               # Integration and troubleshooting
 
 ## Configuration
 
-- **RPC**: `app/stores/network-store.ts` — Lava, Nethermind, dRPC. Default: Lava.
-- **API proxy**: `/api/rpc` — Starknet RPC proxy for browser CORS.
+- **RPC**: `app/stores/network-store.ts` — PublicNode, ZAN. Default: PublicNode. Endpoints are defined in `app/lib/utils/rpcEndpoints.ts`.
+- **API proxy**: `/api/rpc` — Starknet RPC proxy for browser CORS. Read-only calls to the listed endpoints only.
 
 ## Documentation
 

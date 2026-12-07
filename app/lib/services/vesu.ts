@@ -252,6 +252,7 @@ function parseUint256FromResult(result: string[], offset: number): bigint {
 }
 
 // Available Vesu pools for lending
+// apy and tvl are placeholders; live values come from useVesuPoolData.
 export const VESU_LENDING_POOLS: VesuPool[] = [
   {
     id: "vesu-wbtc-core",
@@ -261,8 +262,8 @@ export const VESU_LENDING_POOLS: VesuPool[] = [
     asset: "WBTC",
     assetAddress: WBTC_ADDRESS,
     decimals: 8,
-    apy: "4.5%", // This should be fetched dynamically
-    tvl: "$2.5M", // This should be fetched dynamically
+    apy: "—",
+    tvl: "—",
     description: "Earn yield by lending WBTC to the Re7 USDC Core pool on Vesu",
     riskLevel: "Low",
   },
@@ -274,8 +275,8 @@ export const VESU_LENDING_POOLS: VesuPool[] = [
     asset: "USDC",
     assetAddress: USDC_ADDRESS,
     decimals: 6,
-    apy: "8.2%", // This should be fetched dynamically
-    tvl: "$5.8M", // This should be fetched dynamically
+    apy: "—",
+    tvl: "—",
     description: "Earn yield by lending USDC to the Re7 USDC Core pool on Vesu",
     riskLevel: "Low",
   },
@@ -287,8 +288,8 @@ export const VESU_LENDING_POOLS: VesuPool[] = [
     asset: "WBTC",
     assetAddress: WBTC_ADDRESS,
     decimals: 8,
-    apy: "12.5%", // This should be fetched dynamically
-    tvl: "$3.2M", // This should be fetched dynamically
+    apy: "—",
+    tvl: "—",
     description: "Earn higher yield by lending WBTC as collateral to the Re7 USDC Prime pool on Vesu",
     riskLevel: "Medium",
   },
@@ -300,8 +301,8 @@ export const VESU_LENDING_POOLS: VesuPool[] = [
     asset: "USDC",
     assetAddress: USDC_ADDRESS,
     decimals: 6,
-    apy: "6.8%", // This should be fetched dynamically
-    tvl: "$4.1M", // This should be fetched dynamically
+    apy: "—",
+    tvl: "—",
     description: "Earn stable yield by lending USDC to the Re7 USDC Stable Core pool on Vesu",
     riskLevel: "Low",
   },

@@ -1,6 +1,6 @@
 // Vesu Pool Data Fetcher using Raw JSON-RPC Calls (bypasses starknet.js entirely)
 import { hash, num } from "starknet";
-import { VESU_CONTRACTS, VESU_VTOKENS } from "./vesu";
+import { VESU_CONTRACTS, VESU_VTOKENS, VESU_LENDING_POOLS } from "./vesu";
 
 const VESU_API_BASE_URL = "https://api.vesu.xyz";
 
@@ -12,6 +12,10 @@ interface PoolStats {
   utilization: string;
   totalSupply: string;
   totalBorrow: string;
+  /** Numeric forms for calculations. null = unknown. */
+  apyPct: number | null;
+  tvlUsd: number | null;
+  priceUsd: number | null;
 }
 
 interface BigIntValue {
@@ -31,6 +35,7 @@ interface VesuMarketStats {
 interface VesuMarket {
   pool?: { id?: string };
   vToken?: { address?: string };
+  usdPrice?: BigIntValue | null;
   stats?: VesuMarketStats;
 }
 
@@ -44,9 +49,10 @@ function makeMarketKey(poolAddress: string, vTokenAddress: string): string {
   return `${normalizeAddress(poolAddress)}|${normalizeAddress(vTokenAddress)}`;
 }
 
-function parseBigIntValue(value?: BigIntValue | null): number {
-  if (!value?.value) return 0;
-  return Number(value.value) / Math.pow(10, value.decimals);
+function parseBigIntValue(value?: BigIntValue | null): number | null {
+  if (!value?.value) return null;
+  const n = Number(value.value) / Math.pow(10, value.decimals);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 async function fetchVesuMarkets(): Promise<Map<string, VesuMarket>> {
@@ -79,7 +85,7 @@ async function fetchVesuMarkets(): Promise<Map<string, VesuMarket>> {
 async function fetchTotalAssets(
   rpcUrl: string,
   vTokenAddress: string
-): Promise<bigint> {
+): Promise<bigint | null> {
   try {
     const selector = hash.getSelectorFromName("total_assets");
     
@@ -108,7 +114,7 @@ async function fetchTotalAssets(
     
     if (data.error) {
       console.error("RPC error fetching total_assets:", data.error);
-      return 0n;
+      return null;
     }
     
     const result = data.result;
@@ -124,74 +130,17 @@ async function fetchTotalAssets(
     }
     
     console.warn("Unexpected total_assets format:", result);
-    return 0n;
+    return null;
   } catch (error) {
     console.error("Error fetching total_assets:", error);
-    return 0n;
+    return null;
   }
 }
 
 /**
- * Fetch total supply from vToken using backend proxy (bypasses CORS)
+ * Format a USD amount
  */
-async function fetchTotalSupply(
-  rpcUrl: string,
-  vTokenAddress: string
-): Promise<bigint> {
-  try {
-    const selector = hash.getSelectorFromName("total_supply");
-    
-    const response = await fetch("/api/rpc", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        rpcUrl,
-        payload: {
-          jsonrpc: "2.0",
-          method: "starknet_call",
-          params: {
-            request: {
-              contract_address: vTokenAddress,
-              entry_point_selector: num.toHex(selector),
-              calldata: []
-            },
-            block_id: "latest"
-          },
-          id: 1
-        }
-      })
-    });
-
-    const data = await response.json();
-    
-    if (data.error) {
-      console.error("RPC error fetching total_supply:", data.error);
-      return 0n;
-    }
-    
-    const result = data.result;
-    
-    if (Array.isArray(result) && result.length >= 2) {
-      const low = BigInt(result[0]);
-      const high = BigInt(result[1]);
-      return low + (high << 128n);
-    }
-    
-    if (Array.isArray(result) && result.length === 1) {
-      return BigInt(result[0]);
-    }
-    
-    return 0n;
-  } catch (error) {
-    console.error("Error fetching total_supply:", error);
-    return 0n;
-  }
-}
-
-/**
- * Format TVL in readable format
- */
-function formatTVL(amount: number): string {
+function formatUsd(amount: number): string {
   if (amount >= 1000000) {
     return `$${(amount / 1000000).toFixed(2)}M`;
   } else if (amount >= 1000) {
@@ -201,190 +150,51 @@ function formatTVL(amount: number): string {
   }
 }
 
-/**
- * Fetch asset configuration from Pool contract
- */
-async function fetchAssetConfig(
-  rpcUrl: string,
-  poolAddress: string,
-  assetAddress: string
-): Promise<{
-  totalCollateralShares: bigint;
-  totalNominalDebt: bigint;
-  lastRateAccumulator: bigint;
-} | null> {
-  try {
-    const selector = hash.getSelectorFromName("asset_config");
-    
-    const response = await fetch("/api/rpc", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        rpcUrl,
-        payload: {
-          jsonrpc: "2.0",
-          method: "starknet_call",
-          params: {
-            request: {
-              contract_address: poolAddress,
-              entry_point_selector: num.toHex(selector),
-              calldata: [assetAddress]
-            },
-            block_id: "latest"
-          },
-          id: 1
-        }
-      })
-    });
-
-    const data = await response.json();
-    
-    if (data.error) {
-      console.error("RPC error fetching asset_config:", data.error);
-      return null;
-    }
-    
-    const result = data.result;
-    if (!Array.isArray(result) || result.length < 8) {
-      console.warn("Unexpected asset_config format:", result);
-      return null;
-    }
-    
-    // Parse AssetConfig struct
-    const collateralLow = BigInt(result[0] || "0");
-    const collateralHigh = BigInt(result[1] || "0");
-    const debtLow = BigInt(result[2] || "0");
-    const debtHigh = BigInt(result[3] || "0");
-    
-    const totalCollateralShares = collateralLow + (collateralHigh << 128n);
-    const totalNominalDebt = debtLow + (debtHigh << 128n);
-    const lastRateAccumulator = BigInt(result[6] || "0");
-    
-    return {
-      totalCollateralShares,
-      totalNominalDebt,
-      lastRateAccumulator,
-    };
-  } catch (error) {
-    console.error("Error fetching asset_config:", error);
-    return null;
-  }
-}
+const UNKNOWN = "\u2014";
+const percent = (v: number | null) => (v === null ? UNKNOWN : `${v.toFixed(2)}%`);
 
 /**
- * Calculate APY from utilization rate using a standard lending curve
- * Base rate + (utilization * slope1) for utilization < optimal
- * Base rate + (slope1 * optimal) + ((utilization - optimal) * slope2) for utilization >= optimal
+ * Build display stats from the vault's on-chain assets and the Vesu API.
+ * Anything that could not be read is shown as unknown, never estimated.
  */
-function calculateAPYFromUtilization(utilizationPercent: number): number {
-  const optimalUtilization = 80; // 80%
-  const baseRate = 2.0; // 2% base APY
-  const slope1 = 0.1; // 10% increase per 1% utilization below optimal
-  const slope2 = 0.5; // 50% increase per 1% utilization above optimal
-  
-  if (utilizationPercent <= 0) {
-    return baseRate;
-  }
-  
-  if (utilizationPercent <= optimalUtilization) {
-    return baseRate + (utilizationPercent * slope1);
-  }
-  
-  return baseRate + (optimalUtilization * slope1) + ((utilizationPercent - optimalUtilization) * slope2);
-}
-
-/**
- * Fetch pool stats using direct RPC calls with real APY calculation
- */
-export async function fetchPoolStatsViaRPC(
-  rpcUrl: string,
-  vTokenAddress: string,
-  poolAddress: string,
-  assetAddress: string,
-  decimals: number = 18,
+export function toPoolStats(
+  totalAssets: bigint | null,
+  decimals: number,
+  symbol: string,
   liveMarket?: VesuMarket
-): Promise<PoolStats> {
-  try {
-    // Fetch total assets, total supply, and asset config in parallel
-    const [totalAssets, totalSupply, assetConfig] = await Promise.all([
-      fetchTotalAssets(rpcUrl, vTokenAddress),
-      fetchTotalSupply(rpcUrl, vTokenAddress),
-      fetchAssetConfig(rpcUrl, poolAddress, assetAddress)
-    ]);
+): PoolStats {
+  const scale = (v?: BigIntValue | null) => {
+    const n = parseBigIntValue(v);
+    return n === null ? null : n * 100;
+  };
+  const supplyApy = scale(liveMarket?.stats?.supplyApy);
+  const borrowApr = scale(liveMarket?.stats?.borrowApr);
+  const utilization = scale(liveMarket?.stats?.currentUtilization);
+  const price = parseBigIntValue(liveMarket?.usdPrice);
 
-    // Calculate TVL in human-readable format
-    const divisor = Math.pow(10, decimals);
-    const tvlInAsset = Number(totalAssets) / divisor;
-    const totalSupplyInAsset = Number(totalSupply) / divisor;
+  const amount = totalAssets === null ? null : Number(totalAssets) / Math.pow(10, decimals);
+  const tvlUsd = amount === null || price === null ? null : amount * price;
+  // Without a price, name the token rather than put a "$" on a token amount.
+  const tvl =
+    tvlUsd !== null ? formatUsd(tvlUsd) : amount !== null ? `${amount.toFixed(4)} ${symbol}` : UNKNOWN;
 
-    // Calculate utilization and APY from asset config
-    let utilizationRate = 65; // Default fallback
-    let supplyAPR = 5.0; // Default fallback
-    let borrowAPR = 6.0; // Default fallback
-    
-    // Prefer live Vesu API rate fields.
-    if (liveMarket?.stats) {
-      const apiUtilization = parseBigIntValue(liveMarket.stats.currentUtilization) * 100;
-      // Yield page should display normal/base supply APR only.
-      const apiSupplyAPR = parseBigIntValue(liveMarket.stats.supplyApy) * 100;
-      const apiBorrowAPR = parseBigIntValue(liveMarket.stats.borrowApr) * 100;
-
-      if (Number.isFinite(apiUtilization) && apiUtilization >= 0) {
-        utilizationRate = apiUtilization;
-      }
-      if (Number.isFinite(apiSupplyAPR) && apiSupplyAPR >= 0) {
-        supplyAPR = apiSupplyAPR;
-      }
-      if (Number.isFinite(apiBorrowAPR) && apiBorrowAPR >= 0) {
-        borrowAPR = apiBorrowAPR;
-      }
-    } else if (assetConfig && assetConfig.totalCollateralShares > 0n) {
-      const utilization = Number(assetConfig.totalNominalDebt) / Number(assetConfig.totalCollateralShares);
-      utilizationRate = utilization * 100;
-      supplyAPR = calculateAPYFromUtilization(utilizationRate);
-      borrowAPR = supplyAPR * 1.2;
-    }
-
-    // If we got real data, use it
-    if (totalAssets > 0n) {
-      return {
-        apy: supplyAPR.toFixed(2) + "%",
-        supplyAPY: supplyAPR.toFixed(2) + "%",
-        borrowAPY: borrowAPR.toFixed(2) + "%",
-        tvl: formatTVL(tvlInAsset),
-        utilization: utilizationRate.toFixed(2) + "%",
-        totalSupply: tvlInAsset.toFixed(4),
-        totalBorrow: ((tvlInAsset * utilizationRate) / 100).toFixed(4),
-      };
-    }
-
-    // Fallback to estimates
-    return {
-      apy: "5.00%",
-      supplyAPY: "5.00%",
-      borrowAPY: "6.00%",
-      tvl: "$0",
-      utilization: "0.00%",
-      totalSupply: "0",
-      totalBorrow: "0",
-    };
-  } catch (error) {
-    console.error("Error in fetchPoolStatsViaRPC:", error);
-    
-    return {
-      apy: "5.00%",
-      supplyAPY: "5.00%",
-      borrowAPY: "6.00%",
-      tvl: "$0",
-      utilization: "0.00%",
-      totalSupply: "0",
-      totalBorrow: "0",
-    };
-  }
+  return {
+    apy: percent(supplyApy),
+    supplyAPY: percent(supplyApy),
+    borrowAPY: percent(borrowApr),
+    tvl,
+    utilization: percent(utilization),
+    totalSupply: amount === null ? UNKNOWN : amount.toFixed(4),
+    totalBorrow:
+      amount === null || utilization === null ? UNKNOWN : ((amount * utilization) / 100).toFixed(4),
+    apyPct: supplyApy,
+    tvlUsd,
+    priceUsd: price,
+  };
 }
 
 /**
- * Fetch all pool data using RPC with real-time APY calculation
+ * Fetch all pool data using RPC plus rates from the Vesu API
  */
 export async function fetchAllPoolsViaRPC(rpcUrl: string) {
   const liveMarketsByKey = await fetchVesuMarkets();
@@ -440,40 +250,20 @@ export async function fetchAllPoolsViaRPC(rpcUrl: string) {
     },
   ];
 
-  const results = await Promise.allSettled(
-    pools.map((pool) => {
-      const liveMarket = liveMarketsByKey.get(
-        makeMarketKey(pool.poolAddress, pool.vTokenAddress)
+  return Promise.all(
+    pools.map(async (pool) => {
+      const venue = VESU_LENDING_POOLS.find(
+        (v) => normalizeAddress(v.vTokenAddress) === normalizeAddress(pool.vTokenAddress)
       );
-      return fetchPoolStatsViaRPC(
-        rpcUrl,
-        pool.vTokenAddress,
-        pool.poolAddress,
-        pool.assetAddress,
-        pool.decimals,
-        liveMarket
-      ).then((data) => ({
+      return {
         ...pool,
-        ...data,
-      }));
+        ...toPoolStats(
+          await fetchTotalAssets(rpcUrl, pool.vTokenAddress),
+          pool.decimals,
+          venue?.asset ?? "",
+          liveMarketsByKey.get(makeMarketKey(pool.poolAddress, pool.vTokenAddress))
+        ),
+      };
     })
   );
-
-  return results.map((result, index) => {
-    if (result.status === "fulfilled") {
-      return result.value;
-    } else {
-      console.error(`Failed to fetch pool ${pools[index].id}:`, result.reason);
-      return {
-        ...pools[index],
-        apy: "0.00%",
-        supplyAPY: "0.00%",
-        borrowAPY: "0.00%",
-        tvl: "$0",
-        utilization: "0.00%",
-        totalSupply: "0",
-        totalBorrow: "0",
-      };
-    }
-  });
 }

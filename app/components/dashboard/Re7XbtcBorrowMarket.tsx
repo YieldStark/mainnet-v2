@@ -15,6 +15,7 @@ import { saveLocalTransaction, type Transaction } from "~/lib/utils/transactionH
 import { recordLoan } from "~/lib/utils/recordTransaction";
 import VesuPrimeBorrowModal from "~/components/ui/VesuPrimeBorrowModal";
 import VesuLoanManageModal from "~/components/ui/VesuLoanManageModal";
+import { waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 const VESU_POOL_APR_POLL_MS = 60_000;
 
@@ -292,7 +293,7 @@ export default function Re7XbtcBorrowMarket({
           poolAddress,
           MAX_UINT256
         );
-        await wallet.waitForTransaction(approveTx, {
+        await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000,
@@ -310,7 +311,7 @@ export default function Re7XbtcBorrowMarket({
       collateralRaw,
       borrowRaw
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -340,7 +341,7 @@ export default function Re7XbtcBorrowMarket({
     if (allowance < repayRaw) {
       toast.loading(`Approving ${debtSymbol} for repay...`, { id: statusId });
       const approveTx = await approveToken(wallet, debtAsset, poolAddress, MAX_UINT256);
-      await wallet.waitForTransaction(approveTx, {
+      await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
         timeout: 180000,
@@ -359,7 +360,7 @@ export default function Re7XbtcBorrowMarket({
       debtDelta,
       debtDenomination
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,
@@ -387,7 +388,7 @@ export default function Re7XbtcBorrowMarket({
       -withdrawRaw,
       0n
     );
-    await wallet.waitForTransaction(txHash, {
+    await waitForSuccess(wallet, txHash, {
       retryInterval: 5000,
       successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
       timeout: 180000,

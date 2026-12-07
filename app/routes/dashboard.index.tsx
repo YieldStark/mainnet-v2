@@ -17,6 +17,7 @@ import PrivateTransferModal from "~/components/ui/PrivateTransferModal";
 import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
 import { parseUnits } from "~/lib/utils/parseUnits";
+import { confirmSubmitted, waitForSuccess } from "~/lib/utils/waitForSuccess";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "Dashboard - YieldStark" }];
@@ -108,7 +109,7 @@ export default function DashboardPage() {
 
       // Wait for transaction confirmation
       try {
-        await account.waitForTransaction(transaction_hash, {
+        await waitForSuccess(account, transaction_hash, {
           retryInterval: 5000,
           successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],
           timeout: 180000, // 3 minutes
@@ -196,7 +197,11 @@ export default function DashboardPage() {
       id: "shield-status",
     });
     const hash = await shield(wallet, tokenAddress, raw);
-    toast.success("Shield submitted", { id: "shield-status" });
+    const status = await confirmSubmitted(wallet, hash).catch((error) => {
+      toast.error(error.message, { id: "shield-status" });
+      throw error;
+    });
+    toast.success(status === "success" ? "Shield confirmed" : "Shield submitted, not confirmed yet", { id: "shield-status" });
     saveLocalTransaction({
       hash,
       timestamp: Math.floor(Date.now() / 1000),
@@ -204,7 +209,7 @@ export default function DashboardPage() {
       amount,
       from: vaultAddress,
       to: tokenAddress,
-      status: "success",
+      status,
       blockNumber: 0,
       contractLabel: "STRK20 pool",
     });
@@ -221,7 +226,11 @@ export default function DashboardPage() {
     const raw = parseUnits(amount, decimals);
     toast.loading("Unshielding to your public address…", { id: "shield-status" });
     const hash = await unshield(wallet, tokenAddress, raw, vaultAddress);
-    toast.success("Unshield submitted", { id: "shield-status" });
+    const status = await confirmSubmitted(wallet, hash).catch((error) => {
+      toast.error(error.message, { id: "shield-status" });
+      throw error;
+    });
+    toast.success(status === "success" ? "Unshield confirmed" : "Unshield submitted, not confirmed yet", { id: "shield-status" });
     saveLocalTransaction({
       hash,
       timestamp: Math.floor(Date.now() / 1000),
@@ -229,7 +238,7 @@ export default function DashboardPage() {
       amount,
       from: vaultAddress,
       to: vaultAddress,
-      status: "success",
+      status,
       blockNumber: 0,
       contractLabel: "STRK20 pool",
     });
@@ -250,7 +259,11 @@ export default function DashboardPage() {
       id: "private-transfer",
     });
     const hash = await transferShielded(wallet, tokenAddress, raw, recipient);
-    toast.success("Private send submitted", { id: "private-transfer" });
+    const status = await confirmSubmitted(wallet, hash).catch((error) => {
+      toast.error(error.message, { id: "private-transfer" });
+      throw error;
+    });
+    toast.success(status === "success" ? "Private send confirmed" : "Private send submitted, not confirmed yet", { id: "private-transfer" });
     saveLocalTransaction({
       hash,
       timestamp: Math.floor(Date.now() / 1000),
@@ -258,7 +271,7 @@ export default function DashboardPage() {
       amount,
       from: vaultAddress,
       to: recipient,
-      status: "success",
+      status,
       blockNumber: 0,
       contractLabel: "STRK20 pool",
     });
