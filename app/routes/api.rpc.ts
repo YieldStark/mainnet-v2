@@ -1,6 +1,7 @@
 import { data } from "react-router";
 import type { Route } from "./+types/api.rpc";
 import { RPC_PROVIDERS } from "~/lib/utils/rpcEndpoints";
+import { rateLimit } from "~/lib/server/rateLimit.server";
 
 const ALLOWED_URLS: readonly string[] = Object.values(RPC_PROVIDERS);
 const ALLOWED_METHODS: readonly string[] = ["starknet_call"];
@@ -16,6 +17,10 @@ export async function action({ request }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return data({ error: "Method not allowed" }, { status: 405 });
   }
+
+  // Generous: one page load makes dozens of reads.
+  const limited = rateLimit(request, "rpc", 600);
+  if (limited) return limited;
 
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) {

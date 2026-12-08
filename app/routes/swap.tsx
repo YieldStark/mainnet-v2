@@ -209,7 +209,8 @@ export default function SwapPage() {
       if (status === 'success') toast.success('Swap complete', { id: 'swap-status' })
       else toast('Swap submitted but not confirmed yet. Check the explorer.', { id: 'swap-status' })
 
-      const recordResult = status !== 'success' ? { success: true } : await recordSwap({
+      // A private swap is never saved: the record would tie it to this address.
+      const recordResult = status !== 'success' || privacyMode ? { success: true } : await recordSwap({
         transactionHash,
         timestamp: Math.floor(Date.now() / 1000),
         userAddress: vaultAddress,

@@ -17,7 +17,7 @@ import toast from "react-hot-toast";
 import { useVesuPoolData } from "~/hooks/useVesuPoolData";
 import { useNetworkStore } from "~/stores/network-store";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
-import { approveToken, checkAllowance, MAX_UINT256 } from "~/lib/utils/tokenApproval";
+import { approveToken, checkAllowance } from "~/lib/utils/tokenApproval";
 import { saveLocalTransaction } from "~/lib/utils/transactionHistory";
 import { recordDeposit, recordWithdrawal } from "~/lib/utils/recordTransaction";
 import {
@@ -28,6 +28,7 @@ import {
   redeemFromTrovesVault,
   getVaultAddress,
   type TrovesStrategy,
+  isClosedToDeposits,
 } from "~/lib/services/troves";
 import TrovesDepositModal from "~/components/ui/TrovesDepositModal";
 import TrovesWithdrawModal, {
@@ -45,6 +46,7 @@ import {
 import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import type { TrovesPosition } from "~/components/dashboard/TrovesPositions";
 import { confirmSubmitted, waitForSuccess } from "~/lib/utils/waitForSuccess";
+import { isTimeout } from "~/lib/utils/timeouts";
 
 // USDC.e (bridged) for Troves WBTC/USDC.e strategy
 const USDC_E_ADDRESS = "0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8";
@@ -395,7 +397,7 @@ export default function YieldPage() {
           account,
           pool.assetAddress,
           pool.vTokenAddress,
-          MAX_UINT256 // Unlimited approval for better UX
+          amountBigInt // exactly what this deposit needs
         );
 
         toast.loading(
@@ -438,7 +440,7 @@ export default function YieldPage() {
           }
         } catch (error: any) {
           // If timeout, don't proceed - approval must complete first
-          if (error?.message?.includes("timeout")) {
+          if (isTimeout(error)) {
             toast.error(
               <div>
                 <div className="font-medium">Approval transaction is taking longer than expected</div>
@@ -454,7 +456,7 @@ export default function YieldPage() {
               </div>,
               { id: "deposit-status", duration: 10000 }
             );
-            throw new Error("Approval transaction timeout - please try again once it confirms");
+            throw new Error("The approval is still confirming. Try again once it does.");
           } else {
             throw error;
           }
@@ -502,7 +504,7 @@ export default function YieldPage() {
         });
       } catch (error: any) {
         // If timeout, show partial success message
-        if (error?.message?.includes("timeout")) {
+        if (isTimeout(error)) {
           toast.success(
             <div>
               <div className="font-medium">Deposit submitted!</div>
@@ -519,6 +521,17 @@ export default function YieldPage() {
             { id: "deposit-status", duration: 10000 }
           );
           // Don't refresh balances yet, just return
+          saveLocalTransaction({
+            hash: depositTxHash,
+            timestamp: Math.floor(Date.now() / 1000),
+            type: "deposit",
+            amount,
+            from: operatingAddress,
+            to: pool.vTokenAddress,
+            status: "pending",
+            blockNumber: 0,
+            contractLabel: pool.name,
+          });
           return;
         }
         throw error;
@@ -602,7 +615,7 @@ export default function YieldPage() {
       }
       
       // Timeout error from wallet
-      if (error?.message?.includes("Timeout") || error?.message?.includes("timeout")) {
+      if (isTimeout(error)) {
         toast.error(
           <div>
             <div className="font-medium">Wallet timeout</div>
@@ -743,7 +756,7 @@ export default function YieldPage() {
         });
       } catch (error: any) {
         // If timeout, show partial success message
-        if (error?.message?.includes("timeout")) {
+        if (isTimeout(error)) {
           toast.success(
             <div>
               <div className="font-medium">Withdrawal submitted!</div>
@@ -760,6 +773,17 @@ export default function YieldPage() {
             { id: "withdraw-status", duration: 10000 }
           );
           // Don't refresh balances yet, just return
+          saveLocalTransaction({
+            hash: withdrawTxHash,
+            timestamp: Math.floor(Date.now() / 1000),
+            type: "withdraw",
+            amount,
+            from: pool.vTokenAddress,
+            to: operatingAddress,
+            status: "pending",
+            blockNumber: 0,
+            contractLabel: pool.name,
+          });
           return;
         }
         throw error;
@@ -955,7 +979,8 @@ export default function YieldPage() {
         userAddress: address,
         tokenAddress: token0.address,
         tokenSymbol: `${token0.symbol}/${token1.symbol}`,
-        amountRaw: `${amount0.toString()},${amount1.toString()}`,
+        secondTokenAddress: token1.address,
+        amountRaw: amount0.toString(),
         decimals: token0.decimals,
         status: 'completed',
         poolAddress: getVaultAddress(strategy)
@@ -1116,7 +1141,7 @@ export default function YieldPage() {
                   </span>
                 </div>
                 <div className="text-2xl font-bold text-[#97FCE4] mb-4">
-                  {s.apy != null ? `${(s.apy * 100).toFixed(2)}%` : "—"} APY
+                  {isClosedToDeposits(s) ? "Deprecated" : `${s.apy != null ? `${(s.apy * 100).toFixed(2)}%` : "—"} APY`}
                 </div>
                 <div className="flex items-center justify-between text-sm text-gray-400 mb-4 pb-4 border-b border-gray-800">
                   <span>TVL</span>
@@ -1130,9 +1155,10 @@ export default function YieldPage() {
                     setSelectedTrovesStrategy(s);
                     setIsTrovesModalOpen(true);
                   }}
-                  className="w-full px-6 py-3 bg-[#97FCE4] text-black font-medium rounded-full hover:bg-[#85E6D1] transition-colors"
+                  className="w-full px-6 py-3 bg-[#97FCE4] text-black font-medium rounded-full hover:bg-[#85E6D1] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={isClosedToDeposits(s)}
                 >
-                  Deposit
+                  {isClosedToDeposits(s) ? "Closed to new deposits" : "Deposit"}
                 </button>
               </div>
             ))}

@@ -1,49 +1,11 @@
-import { data } from "react-router";
 import type { Route } from "./+types/api.deposit";
 import { query } from "~/lib/db";
-import { convertToUsd, convertToWbtc, convertToStrk } from "~/lib/utils/priceConversion";
+import { recordRequest } from "~/lib/server/recordRequest.server";
+import { text, verifyVaultFlow } from "~/lib/server/records.server";
 
-export async function action({ request }: Route.ActionArgs) {
-  if (request.method !== "POST") {
-    return data({ error: "Method not allowed" }, { status: 405 });
-  }
-
-  try {
-    const body = await request.json();
-    const {
-      transactionHash,
-      blockNumber,
-      timestamp,
-      userAddress,
-      tokenAddress,
-      tokenSymbol,
-      amountRaw,
-      decimals,
-      amountWbtc,
-      amountUsd,
-      amountStrk,
-      status,
-      poolAddress
-    } = body;
-    
-    let finalAmountUsd = amountUsd;
-    let finalAmountWbtc = amountWbtc;
-    let finalAmountStrk = amountStrk;
-    
-    if (!finalAmountUsd && decimals) {
-      finalAmountUsd = await convertToUsd(tokenAddress, amountRaw, decimals);
-    }
-    if (!finalAmountWbtc && decimals) {
-      finalAmountWbtc = await convertToWbtc(tokenAddress, amountRaw, decimals);
-    }
-    if (!finalAmountStrk && decimals) {
-      finalAmountStrk = await convertToStrk(tokenAddress, amountRaw, decimals);
-    }
-
-    if (!transactionHash || !userAddress || !tokenAddress) {
-      return data({ error: "Missing required fields" }, { status: 400 });
-    }
-
+export function action({ request }: Route.ActionArgs) {
+  return recordRequest(request, "deposit", async (body) => {
+    const v = await verifyVaultFlow(body, "out");
     const result = await query(
       `INSERT INTO app_db.deposits (
         transaction_hash, block_number, timestamp, user_address,
@@ -54,27 +16,12 @@ export async function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        transactionHash,
-        blockNumber || 0,
-        timestamp ? new Date(timestamp * 1000) : new Date(),
-        userAddress,
-        tokenAddress,
-        tokenSymbol,
-        amountRaw,
-        finalAmountWbtc,
-        finalAmountUsd,
-        finalAmountStrk,
-        status || 'completed',
-        poolAddress
+        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
+        v.tokenAddress, v.tokenSymbol, v.amountRaw,
+        v.wbtc, v.usd, v.strk,
+        "completed", text(body.poolAddress, 66),
       ]
     );
-
-    return data({ success: true, id: result.rows[0]?.id });
-  } catch (error) {
-    console.error("Error recording deposit:", error);
-    return data(
-      { error: "Failed to record deposit" },
-      { status: 500 }
-    );
-  }
+    return result.rows[0]?.id;
+  });
 }

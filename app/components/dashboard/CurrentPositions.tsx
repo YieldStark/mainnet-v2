@@ -14,6 +14,7 @@ import {
   getVaultAddress,
   getTrovesVaultShareBalance,
   getTrovesVaultTotalSupply,
+  isClosedToDeposits,
 } from '~/lib/services/troves'
 import { valueHoldings, type Holding } from '~/lib/utils/positionValue'
 
@@ -60,7 +61,7 @@ const CurrentPositions = () => {
     let totalTvl = 0
     let sum = 0
     trovesWbtcStrategies.forEach((s) => {
-      if (s.apy == null || s.tvlUsd == null) return
+      if (s.apy == null || s.tvlUsd == null || isClosedToDeposits(s)) return
       totalTvl += s.tvlUsd
       sum += s.tvlUsd * s.apy * 100
     })

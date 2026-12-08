@@ -7,7 +7,7 @@ import { createRpcProvider } from "~/lib/utils/rpcProvider";
  * @param account - User's Starknet account
  * @param tokenAddress - Address of the token contract
  * @param spenderAddress - Address of the spender (e.g., vToken contract)
- * @param amount - Amount to approve (use max uint256 for unlimited approval)
+ * @param amount - Approve only what the next step needs
  * @returns Transaction hash
  */
 export async function approveToken(
@@ -85,10 +85,3 @@ export async function checkAllowance(
     return 0n;
   }
 }
-
-/**
- * Get maximum uint256 value for unlimited approvals
- */
-export const MAX_UINT256 = BigInt(
-  "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-);

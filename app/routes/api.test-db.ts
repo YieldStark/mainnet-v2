@@ -1,29 +1,14 @@
 import { data } from "react-router";
 import { query } from "~/lib/db";
 
+// Public health check for the deploy and the daily keep-alive: it must read the
+// database, and must say nothing about what is in it.
 export async function loader() {
   try {
-    const result = await query(`
-      SELECT 
-        (SELECT COUNT(*) FROM app_db.swaps) as swap_count,
-        (SELECT COUNT(*) FROM app_db.deposits) as deposit_count,
-        NOW() as server_time
-    `);
-    
-    return data({ 
-      success: true, 
-      data: result.rows[0],
-      message: 'Database connection successful'
-    });
-  } catch (error: any) {
+    await query(`SELECT 1 FROM app_db.swaps LIMIT 1`);
+    return data({ success: true });
+  } catch (error) {
     console.error("Database test error:", error);
-    return data(
-      { 
-        success: false,
-        error: error.message,
-        message: 'Database connection failed'
-      },
-      { status: 500 }
-    );
+    return data({ success: false }, { status: 500 });
   }
 }

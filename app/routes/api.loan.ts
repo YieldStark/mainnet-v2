@@ -1,40 +1,17 @@
-import { data } from "react-router";
 import type { Route } from "./+types/api.loan";
 import { query } from "~/lib/db";
+import { recordRequest } from "~/lib/server/recordRequest.server";
+import { verifyLoan } from "~/lib/server/records.server";
+import { VerificationError } from "~/lib/server/verifyTx.server";
 
 const VALID_ACTIONS = new Set(["borrow", "repay", "withdraw_collateral"]);
 
-export async function action({ request }: Route.ActionArgs) {
-  if (request.method !== "POST") {
-    return data({ error: "Method not allowed" }, { status: 405 });
-  }
-
-  try {
-    const body = await request.json();
-    const {
-      transactionHash,
-      blockNumber,
-      timestamp,
-      userAddress,
-      action: loanAction,
-      poolAddress,
-      poolLabel,
-      collateralSymbol,
-      debtSymbol,
-      collateralAmountRaw,
-      debtAmountRaw,
-      amount,
-      amountUsd,
-      status,
-    } = body;
-
-    if (!transactionHash || !userAddress || !loanAction) {
-      return data({ error: "Missing required fields" }, { status: 400 });
+export function action({ request }: Route.ActionArgs) {
+  return recordRequest(request, "loan", async (body) => {
+    if (!VALID_ACTIONS.has(body.action)) {
+      throw new VerificationError("Invalid loan action", 400);
     }
-    if (!VALID_ACTIONS.has(loanAction)) {
-      return data({ error: "Invalid loan action" }, { status: 400 });
-    }
-
+    const v = await verifyLoan(body);
     const result = await query(
       `INSERT INTO app_db.loans (
         transaction_hash, block_number, timestamp, user_address,
@@ -46,26 +23,13 @@ export async function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        transactionHash,
-        blockNumber || 0,
-        timestamp ? new Date(timestamp * 1000) : new Date(),
-        userAddress,
-        loanAction,
-        poolAddress || null,
-        poolLabel || null,
-        collateralSymbol || null,
-        debtSymbol || null,
-        collateralAmountRaw || null,
-        debtAmountRaw || null,
-        amount || null,
-        amountUsd ?? null,
-        status || "completed",
+        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
+        body.action, body.poolAddress, v.poolLabel,
+        v.collateralSymbol, v.debtSymbol,
+        null, null,
+        v.amount, null, "completed",
       ]
     );
-
-    return data({ success: true, id: result.rows[0]?.id });
-  } catch (error) {
-    console.error("Error recording loan:", error);
-    return data({ error: "Failed to record loan" }, { status: 500 });
-  }
+    return result.rows[0]?.id;
+  });
 }

@@ -68,3 +68,7 @@ Firewall) before advertising the API.
 
 - A plan is valid for `ttlSeconds` from when you requested it. Measure that with your own clock; `expiresAt` is the server's.
 - If the Vesu API is unreachable, markets are returned with `null` figures and a `data-unavailable` flag. Deposit plans are rejected; withdrawals and position reads still work.
+
+## Rate limits
+
+Per client and per server instance: 120 requests a minute across the agent endpoints. Excess requests get a 429 with `Retry-After`.

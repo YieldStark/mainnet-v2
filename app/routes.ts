@@ -9,7 +9,6 @@ export default [
   route("api/loan", "routes/api.loan.ts"),
   route("api/stats", "routes/api.stats.ts"),
   route("api/test-db", "routes/api.test-db.ts"),
-  route("api/check-data", "routes/api.check-data.ts"),
   route("api/v1/markets", "routes/api.v1.markets.ts"),
   route("api/v1/recommend", "routes/api.v1.recommend.ts"),
   route("api/v1/positions", "routes/api.v1.positions.ts"),

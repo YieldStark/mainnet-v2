@@ -1,4 +1,5 @@
 // Response helpers for the public agent API.
+import { rateLimit } from "~/lib/server/rateLimit.server";
 import { AgentError } from "./service";
 
 const MAX_BODY_BYTES = 16_384;
@@ -11,6 +12,13 @@ export const CORS = {
 
 export function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { ...CORS, "Cache-Control": "no-store" } });
+}
+
+/** A 429 response when this client is calling too often, else null. */
+export function throttled(request: Request): Response | null {
+  const limited = rateLimit(request, "agent", 120);
+  if (limited) for (const [key, value] of Object.entries(CORS)) limited.headers.set(key, value);
+  return limited;
 }
 
 export const preflight = () => new Response(null, { status: 204, headers: CORS });

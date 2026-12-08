@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
-import { approveToken, checkAllowance, MAX_UINT256 } from "~/lib/utils/tokenApproval";
+import { approveToken, checkAllowance } from "~/lib/utils/tokenApproval";
+import { repayApproval } from "~/lib/utils/repayApproval";
 import { useNetworkStore } from "~/stores/network-store";
 import { useWalletStore } from "~/providers/wallet-store-provider";
 import { pinAccount } from "~/lib/utils/pinAccount";
@@ -186,7 +187,7 @@ export default function Re7XbtcBorrowMarket({
           if (!addr) continue;
           const preferredSupplyStat =
             asset?.stats?.btcFiSupplyApr || asset?.stats?.lstApr || asset?.stats?.supplyApy;
-          const supplyRaw = Number(preferredSupplyStat?.value || 0);
+          const supplyRaw = Number(preferredSupplyStat?.value ?? NaN);
           const supplyDecimals = Number(preferredSupplyStat?.decimals || 18);
           const supplyPct = (supplyRaw / 10 ** supplyDecimals) * 100;
           supplyMap[addr] = Number.isFinite(supplyPct) ? `${supplyPct.toFixed(2)}%` : "—";
@@ -196,7 +197,7 @@ export default function Re7XbtcBorrowMarket({
         const debt = assets.find(
           (asset: any) => String(asset?.address || "").toLowerCase() === debtAsset.toLowerCase()
         );
-        const borrowRaw = Number(debt?.stats?.borrowApr?.value || 0);
+        const borrowRaw = Number(debt?.stats?.borrowApr?.value ?? NaN);
         const borrowDecimals = Number(debt?.stats?.borrowApr?.decimals || 18);
         const borrowPct = (borrowRaw / 10 ** borrowDecimals) * 100;
         if (!cancelled) {
@@ -297,7 +298,7 @@ export default function Re7XbtcBorrowMarket({
           wallet,
           selectedOption.address,
           poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -344,9 +345,10 @@ export default function Re7XbtcBorrowMarket({
       wallet.address,
       poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(loanPosition, repayRaw);
+    if (allowance < approval) {
       toast.loading(`Approving ${debtSymbol} for repay...`, { id: statusId });
-      const approveTx = await approveToken(wallet, debtAsset, poolAddress, MAX_UINT256);
+      const approveTx = await approveToken(wallet, debtAsset, poolAddress, approval);
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
         successStates: ["ACCEPTED_ON_L2", "ACCEPTED_ON_L1"],

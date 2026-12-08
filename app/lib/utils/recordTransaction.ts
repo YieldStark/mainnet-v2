@@ -41,6 +41,8 @@ export async function recordDeposit(depositData: {
   timestamp?: number;
   userAddress: string;
   tokenAddress: string;
+  /** The other token of a two-sided (LP) deposit. */
+  secondTokenAddress?: string;
   tokenSymbol?: string;
   amountRaw: string;
   decimals: number;

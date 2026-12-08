@@ -14,10 +14,9 @@ import {
 import type { Quote, Token } from '@avnu/avnu-sdk'
 import type { AccountInterface } from 'starknet'
 import { requireStrk20 } from '~/lib/services/strk20'
+import { INTEGRATOR_FEE_RECIPIENT } from '~/lib/utils/integrator'
 
 const INTEGRATOR_FEE_BPS = 60n // 0.6%
-const INTEGRATOR_FEE_RECIPIENT =
-  '0x04b950aB5f6cFa2c7a94fC505C8E68e266a4967056797D4728f7C75F78b8D26C'
 const INTEGRATOR_NAME = 'yieldstark'
 const SLIPPAGE = 0.005 // 0.5%
 

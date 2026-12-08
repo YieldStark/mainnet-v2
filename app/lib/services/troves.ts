@@ -127,6 +127,8 @@ export interface TrovesStrategy {
   /** null when only the bundled fallback is available. */
   tvlUsd: number | null;
   status?: { number: number; value: string };
+  isDeprecated?: boolean;
+  isRetired?: boolean;
   riskFactor?: number;
   logos?: string[];
   isAudited?: boolean;
@@ -166,6 +168,11 @@ export const TROVES_WBTC_USDC_STRATEGY_IDS = [
   "ekubo_cl_wbtcusdc_v2", // Ekubo WBTC/USDC
   "ekubo_cl_wbtcusdc",     // Ekubo WBTC/USDC.e
 ] as const;
+
+/** Existing holders may still withdraw from these; nobody should add to them. */
+export function isClosedToDeposits(s: TrovesStrategy): boolean {
+  return Boolean(s.isDeprecated || s.isRetired || s.status?.value === "Deprecated");
+}
 
 /** The bundled copy is for names and addresses; its figures are out of date. */
 export function withoutFigures(strategies: TrovesStrategy[]): TrovesStrategy[] {

@@ -18,6 +18,7 @@ import PrivacyModeToggle from "~/components/ui/PrivacyModeToggle";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
 import { parseUnits } from "~/lib/utils/parseUnits";
 import { confirmSubmitted, waitForSuccess } from "~/lib/utils/waitForSuccess";
+import { isTimeout } from "~/lib/utils/timeouts";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "Dashboard - YieldStark" }];
@@ -108,6 +109,7 @@ export default function DashboardPage() {
       );
 
       // Wait for transaction confirmation
+      let status: "success" | "pending" = "success";
       try {
         await waitForSuccess(account, transaction_hash, {
           retryInterval: 5000,
@@ -130,7 +132,8 @@ export default function DashboardPage() {
           { id: "send-status", duration: 5000 }
         );
       } catch (error: any) {
-        if (error?.message?.includes("timeout")) {
+        if (isTimeout(error)) {
+          status = "pending";
           toast.success(
             <div>
               <div className="font-medium">Transaction submitted!</div>
@@ -158,7 +161,7 @@ export default function DashboardPage() {
         amount,
         from: vaultAddress,
         to: recipientAddress,
-        status: "success",
+        status,
         blockNumber: 0,
         contractLabel: "WBTC",
       });

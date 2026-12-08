@@ -74,17 +74,24 @@ let cache: { at: number; markets: Market[] } | null = null;
  * every deposit rule, while withdrawals and position reads (which need only the
  * addresses) keep working. Old data is never reused for decisions.
  */
+async function fetchMarkets(): Promise<Market[]> {
+  const res = await fetch(VESU_MARKETS_URL, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`Vesu API returned ${res.status}`);
+  const payload = (await res.json()) as { data?: VesuApiMarket[] };
+  if (!Array.isArray(payload.data)) throw new Error("Vesu API returned an unexpected shape");
+  return toMarkets(payload.data);
+}
+
 export async function getMarkets(): Promise<Market[]> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.markets;
-  try {
-    const res = await fetch(VESU_MARKETS_URL, { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) throw new Error(`Vesu API returned ${res.status}`);
-    const payload = (await res.json()) as { data?: VesuApiMarket[] };
-    if (!Array.isArray(payload.data)) throw new Error("Vesu API returned an unexpected shape");
-    cache = { at: Date.now(), markets: toMarkets(payload.data) };
-    return cache.markets;
-  } catch (error) {
-    console.error("Vesu market data unavailable:", error);
-    return toMarkets([]);
+  // One retry: a request from a newly started server sometimes fails.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      cache = { at: Date.now(), markets: await fetchMarkets() };
+      return cache.markets;
+    } catch (error) {
+      console.error(`Vesu market data unavailable (attempt ${attempt}):`, error);
+    }
   }
+  return toMarkets([]);
 }

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchTokenBalance } from "~/lib/utils/fetchTokenBalance";
-import { approveToken, checkAllowance, MAX_UINT256 } from "~/lib/utils/tokenApproval";
+import { approveToken, checkAllowance } from "~/lib/utils/tokenApproval";
+import { repayApproval } from "~/lib/utils/repayApproval";
 import { useNetworkStore } from "~/stores/network-store";
 import { useWalletStore } from "~/providers/wallet-store-provider";
 import { pinAccount } from "~/lib/utils/pinAccount";
@@ -414,7 +415,7 @@ export default function LoansPage() {
             // Match Vesu UI semantics: prefer BTCfi APR, then LST APR, then base supply APY.
             const preferredSupplyStat =
               asset?.stats?.btcFiSupplyApr || asset?.stats?.lstApr || asset?.stats?.supplyApy;
-            const supplyRaw = Number(preferredSupplyStat?.value || 0);
+            const supplyRaw = Number(preferredSupplyStat?.value ?? NaN);
             const supplyDecimals = Number(preferredSupplyStat?.decimals || 18);
             const supplyPct = (supplyRaw / 10 ** supplyDecimals) * 100;
             supplyAprMap[addr] = Number.isFinite(supplyPct) ? `${supplyPct.toFixed(2)}%` : "—";
@@ -425,7 +426,7 @@ export default function LoansPage() {
             (asset: any) =>
               String(asset?.address || "").toLowerCase() === debtAddress.toLowerCase()
           );
-          const borrowAprRaw = Number(debtAsset?.stats?.borrowApr?.value || 0);
+          const borrowAprRaw = Number(debtAsset?.stats?.borrowApr?.value ?? NaN);
           const borrowAprDecimals = Number(debtAsset?.stats?.borrowApr?.decimals || 18);
           const borrowAprPct = (borrowAprRaw / 10 ** borrowAprDecimals) * 100;
           if (!cancelled) {
@@ -463,12 +464,12 @@ export default function LoansPage() {
               collateralAsset?.stats?.btcFiSupplyApr ||
               collateralAsset?.stats?.lstApr ||
               collateralAsset?.stats?.supplyApy;
-            const supplyRaw = Number(preferredSupplyStat?.value || 0);
+            const supplyRaw = Number(preferredSupplyStat?.value ?? NaN);
             const supplyDecimals = Number(preferredSupplyStat?.decimals || 18);
             const supplyPct = (supplyRaw / 10 ** supplyDecimals) * 100;
             setPrimeWbtcUsdtSupplyApr(Number.isFinite(supplyPct) ? `${supplyPct.toFixed(2)}%` : "—");
 
-            const borrowRaw = Number(debtAsset?.stats?.borrowApr?.value || 0);
+            const borrowRaw = Number(debtAsset?.stats?.borrowApr?.value ?? NaN);
             const borrowDecimals = Number(debtAsset?.stats?.borrowApr?.decimals || 18);
             const btcFiBorrowRaw = Number(usdtBorrowPair?.btcFiBorrowApr?.value || 0);
             const btcFiBorrowDecimals = Number(usdtBorrowPair?.btcFiBorrowApr?.decimals || 18);
@@ -477,7 +478,7 @@ export default function LoansPage() {
               (btcFiBorrowRaw / 10 ** btcFiBorrowDecimals) * 100;
             setPrimeWbtcUsdtBorrowApr(Number.isFinite(borrowPct) ? `${borrowPct.toFixed(2)}%` : "—");
 
-            const utilizationRaw = Number(debtAsset?.stats?.currentUtilization?.value || 0);
+            const utilizationRaw = Number(debtAsset?.stats?.currentUtilization?.value ?? NaN);
             const utilizationDecimals = Number(debtAsset?.stats?.currentUtilization?.decimals || 18);
             const utilizationPct = (utilizationRaw / 10 ** utilizationDecimals) * 100;
             setPrimeWbtcUsdtUtilization(
@@ -511,12 +512,12 @@ export default function LoansPage() {
               collateralAsset?.stats?.btcFiSupplyApr ||
               collateralAsset?.stats?.lstApr ||
               collateralAsset?.stats?.supplyApy;
-            const supplyRaw = Number(preferredSupplyStat?.value || 0);
+            const supplyRaw = Number(preferredSupplyStat?.value ?? NaN);
             const supplyDecimals = Number(preferredSupplyStat?.decimals || 18);
             const supplyPct = (supplyRaw / 10 ** supplyDecimals) * 100;
             setRe7UsdcPrimeSupplyApr(Number.isFinite(supplyPct) ? `${supplyPct.toFixed(2)}%` : "—");
 
-            const borrowRaw = Number(debtAsset?.stats?.borrowApr?.value || 0);
+            const borrowRaw = Number(debtAsset?.stats?.borrowApr?.value ?? NaN);
             const borrowDecimals = Number(debtAsset?.stats?.borrowApr?.decimals || 18);
             const btcFiBorrowRaw = Number(usdcBorrowPair?.btcFiBorrowApr?.value || 0);
             const btcFiBorrowDecimals = Number(usdcBorrowPair?.btcFiBorrowApr?.decimals || 18);
@@ -525,7 +526,7 @@ export default function LoansPage() {
               (btcFiBorrowRaw / 10 ** btcFiBorrowDecimals) * 100;
             setRe7UsdcPrimeBorrowApr(Number.isFinite(borrowPct) ? `${borrowPct.toFixed(2)}%` : "—");
 
-            const utilizationRaw = Number(debtAsset?.stats?.currentUtilization?.value || 0);
+            const utilizationRaw = Number(debtAsset?.stats?.currentUtilization?.value ?? NaN);
             const utilizationDecimals = Number(debtAsset?.stats?.currentUtilization?.decimals || 18);
             const utilizationPct = (utilizationRaw / 10 ** utilizationDecimals) * 100;
             setRe7UsdcPrimeUtilization(
@@ -655,7 +656,7 @@ export default function LoansPage() {
           wallet,
           VESU_RE7_USDC_CORE_BORROW.collateralAsset,
           VESU_RE7_USDC_CORE_BORROW.poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -716,7 +717,7 @@ export default function LoansPage() {
           wallet,
           VESU_PRIME_WBTC_USDT_BORROW.collateralAsset,
           VESU_PRIME_WBTC_USDT_BORROW.poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -766,13 +767,14 @@ export default function LoansPage() {
       wallet.address,
       VESU_PRIME_WBTC_USDT_BORROW.poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(primeWbtcUsdtPosition, repayRaw);
+    if (allowance < approval) {
       toast.loading("Approving USDT for repay...", { id: "prime-usdt-repay-status" });
       const approveTx = await approveToken(
         wallet,
         VESU_PRIME_WBTC_USDT_BORROW.debtAsset,
         VESU_PRIME_WBTC_USDT_BORROW.poolAddress,
-        MAX_UINT256
+        approval
       );
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
@@ -871,7 +873,7 @@ export default function LoansPage() {
           wallet,
           VESU_RE7_USDC_PRIME_BORROW.collateralAsset,
           VESU_RE7_USDC_PRIME_BORROW.poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -921,13 +923,14 @@ export default function LoansPage() {
       wallet.address,
       VESU_RE7_USDC_PRIME_BORROW.poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(re7UsdcPrimePosition, repayRaw);
+    if (allowance < approval) {
       toast.loading("Approving USDC for repay...", { id: "re7-usdc-prime-repay-status" });
       const approveTx = await approveToken(
         wallet,
         VESU_RE7_USDC_PRIME_BORROW.debtAsset,
         VESU_RE7_USDC_PRIME_BORROW.poolAddress,
-        MAX_UINT256
+        approval
       );
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
@@ -1026,7 +1029,7 @@ export default function LoansPage() {
           wallet,
           selectedPrimeOption.address,
           VESU_PRIME_POOL.poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -1074,13 +1077,14 @@ export default function LoansPage() {
       wallet.address,
       VESU_PRIME_POOL.poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(primeLoanPosition, repayRaw);
+    if (allowance < approval) {
       toast.loading("Approving WBTC for repay...", { id: "prime-repay-status" });
       const approveTx = await approveToken(
         wallet,
         VESU_PRIME_POOL.debtAsset,
         VESU_PRIME_POOL.poolAddress,
-        MAX_UINT256
+        approval
       );
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
@@ -1179,7 +1183,7 @@ export default function LoansPage() {
           wallet,
           selectedXbtcOption.address,
           VESU_RE7_XBTC_POOL.poolAddress,
-          MAX_UINT256
+          collateralRaw
         );
         await waitForSuccess(wallet, approveTx, {
           retryInterval: 3000,
@@ -1227,13 +1231,14 @@ export default function LoansPage() {
       wallet.address,
       VESU_RE7_XBTC_POOL.poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(xbtcLoanPosition, repayRaw);
+    if (allowance < approval) {
       toast.loading("Approving WBTC for repay...", { id: "xbtc-repay-status" });
       const approveTx = await approveToken(
         wallet,
         VESU_RE7_XBTC_POOL.debtAsset,
         VESU_RE7_XBTC_POOL.poolAddress,
-        MAX_UINT256
+        approval
       );
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,
@@ -1327,13 +1332,14 @@ export default function LoansPage() {
       wallet.address,
       VESU_RE7_USDC_CORE_BORROW.poolAddress
     );
-    if (allowance < repayRaw) {
+    const approval = repayApproval(loanPosition, repayRaw);
+    if (allowance < approval) {
       toast.loading("Approving USDC for repay...", { id: "repay-status" });
       const approveTx = await approveToken(
         wallet,
         VESU_RE7_USDC_CORE_BORROW.debtAsset,
         VESU_RE7_USDC_CORE_BORROW.poolAddress,
-        MAX_UINT256
+        approval
       );
       await waitForSuccess(wallet, approveTx, {
         retryInterval: 3000,

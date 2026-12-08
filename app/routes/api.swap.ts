@@ -1,50 +1,11 @@
-import { data } from "react-router";
 import type { Route } from "./+types/api.swap";
 import { query } from "~/lib/db";
-import { convertToUsd, convertToWbtc, convertToStrk } from "~/lib/utils/priceConversion";
+import { recordRequest } from "~/lib/server/recordRequest.server";
+import { text, verifySwap } from "~/lib/server/records.server";
 
-export async function action({ request }: Route.ActionArgs) {
-  if (request.method !== "POST") {
-    return data({ error: "Method not allowed" }, { status: 405 });
-  }
-
-  try {
-    const body = await request.json();
-    const {
-      transactionHash,
-      blockNumber,
-      timestamp,
-      userAddress,
-      tokenIn,
-      tokenOut,
-      amountIn,
-      amountOut,
-      decimalsIn,
-      volumeWbtc,
-      volumeUsd,
-      volumeStrk,
-      poolAddress,
-      protocol
-    } = body;
-    
-    let finalVolumeUsd = volumeUsd;
-    let finalVolumeWbtc = volumeWbtc;
-    let finalVolumeStrk = volumeStrk;
-    
-    if (!finalVolumeUsd && decimalsIn) {
-      finalVolumeUsd = await convertToUsd(tokenIn, amountIn, decimalsIn);
-    }
-    if (!finalVolumeWbtc && decimalsIn) {
-      finalVolumeWbtc = await convertToWbtc(tokenIn, amountIn, decimalsIn);
-    }
-    if (!finalVolumeStrk && decimalsIn) {
-      finalVolumeStrk = await convertToStrk(tokenIn, amountIn, decimalsIn);
-    }
-
-    if (!transactionHash || !userAddress) {
-      return data({ error: "Missing required fields" }, { status: 400 });
-    }
-
+export function action({ request }: Route.ActionArgs) {
+  return recordRequest(request, "swap", async (body) => {
+    const v = await verifySwap(body);
     const result = await query(
       `INSERT INTO app_db.swaps (
         transaction_hash, block_number, timestamp, user_address,
@@ -55,28 +16,12 @@ export async function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        transactionHash,
-        blockNumber || 0,
-        timestamp ? new Date(timestamp * 1000) : new Date(),
-        userAddress,
-        tokenIn,
-        tokenOut,
-        amountIn,
-        amountOut,
-        finalVolumeWbtc,
-        finalVolumeUsd,
-        finalVolumeStrk,
-        poolAddress,
-        protocol
+        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
+        body.tokenIn, body.tokenOut, v.amountIn, v.amountOut,
+        v.wbtc, v.usd, v.strk,
+        text(body.poolAddress, 66), "avnu",
       ]
     );
-
-    return data({ success: true, id: result.rows[0]?.id });
-  } catch (error) {
-    console.error("Error recording swap:", error);
-    return data(
-      { error: "Failed to record swap" },
-      { status: 500 }
-    );
-  }
+    return result.rows[0]?.id;
+  });
 }
