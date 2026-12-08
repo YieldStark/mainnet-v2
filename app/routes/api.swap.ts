@@ -16,8 +16,8 @@ export function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
-        body.tokenIn, body.tokenOut, v.amountIn, v.amountOut,
+        v.transactionHash, v.blockNumber, v.timestamp, v.userAddress,
+        v.tokenIn, v.tokenOut, v.amountIn, v.amountOut,
         v.wbtc, v.usd, v.strk,
         text(body.poolAddress, 66), "avnu",
       ]

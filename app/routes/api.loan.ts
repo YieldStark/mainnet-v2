@@ -2,15 +2,9 @@ import type { Route } from "./+types/api.loan";
 import { query } from "~/lib/db";
 import { recordRequest } from "~/lib/server/recordRequest.server";
 import { verifyLoan } from "~/lib/server/records.server";
-import { VerificationError } from "~/lib/server/verifyTx.server";
-
-const VALID_ACTIONS = new Set(["borrow", "repay", "withdraw_collateral"]);
 
 export function action({ request }: Route.ActionArgs) {
   return recordRequest(request, "loan", async (body) => {
-    if (!VALID_ACTIONS.has(body.action)) {
-      throw new VerificationError("Invalid loan action", 400);
-    }
     const v = await verifyLoan(body);
     const result = await query(
       `INSERT INTO app_db.loans (
@@ -23,11 +17,11 @@ export function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
-        body.action, body.poolAddress, v.poolLabel,
+        v.transactionHash, v.blockNumber, v.timestamp, v.userAddress,
+        body.action, v.poolAddress, v.poolLabel,
         v.collateralSymbol, v.debtSymbol,
-        null, null,
-        v.amount, null, "completed",
+        v.collateralRaw, v.debtRaw,
+        v.amount, v.usd, "completed",
       ]
     );
     return result.rows[0]?.id;

@@ -1,9 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import { useWalletStore } from "~/providers/wallet-store-provider";
-import { recordDeposit, recordWithdrawal } from "~/lib/utils/recordTransaction";
 import { saveLocalTransaction } from "~/lib/utils/transactionHistory";
 import {
-  getSwapTokenDecimals,
   getSwapTokenSymbol,
   isDepositSwap,
   type BridgeDirection,
@@ -32,25 +30,11 @@ export default function BridgePage() {
   const isConnected = useWalletStore((state) => state.isConnected);
 
   const handleSwapComplete = useCallback(({ swap }: LayerswapCompletedSwap) => {
-    const outputTx = swap.transactions.find((tx) => tx.type === "output");
     const inputTx = swap.transactions.find((tx) => tx.type === "input");
     const isDeposit = isDepositSwap(swap);
-    const record = isDeposit ? recordDeposit : recordWithdrawal;
-
+    // Not saved to the database: it only records transactions it can check
+    // against a Starknet vault, and a bridge transfer is not one.
     const tokenSymbol = getSwapTokenSymbol(swap);
-    const decimals = getSwapTokenDecimals(swap);
-
-    record({
-      transactionHash: outputTx?.transaction_hash ?? inputTx?.transaction_hash ?? swap.id,
-      userAddress: swap.destination_address,
-      tokenAddress: tokenSymbol,
-      tokenSymbol,
-      amountRaw: String(swap.requested_amount),
-      decimals,
-      ...(tokenSymbol === "WBTC" ? { amountWbtc: swap.requested_amount } : {}),
-      status: "completed",
-      poolAddress: "layerswap",
-    });
 
     if (inputTx?.transaction_hash) {
       saveLocalTransaction({

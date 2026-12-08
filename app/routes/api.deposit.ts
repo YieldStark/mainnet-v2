@@ -1,7 +1,7 @@
 import type { Route } from "./+types/api.deposit";
 import { query } from "~/lib/db";
 import { recordRequest } from "~/lib/server/recordRequest.server";
-import { text, verifyVaultFlow } from "~/lib/server/records.server";
+import { verifyVaultFlow } from "~/lib/server/records.server";
 
 export function action({ request }: Route.ActionArgs) {
   return recordRequest(request, "deposit", async (body) => {
@@ -16,10 +16,10 @@ export function action({ request }: Route.ActionArgs) {
       ON CONFLICT (transaction_hash) DO NOTHING
       RETURNING id`,
       [
-        body.transactionHash, v.blockNumber, new Date(), body.userAddress,
+        v.transactionHash, v.blockNumber, v.timestamp, v.userAddress,
         v.tokenAddress, v.tokenSymbol, v.amountRaw,
         v.wbtc, v.usd, v.strk,
-        "completed", text(body.poolAddress, 66),
+        "completed", v.poolAddress,
       ]
     );
     return result.rows[0]?.id;

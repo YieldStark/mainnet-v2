@@ -23,8 +23,8 @@ interface RawEvent {
 
 export interface ChainTx {
   blockNumber: number;
-  sender: bigint;
-  feeRaw: bigint;
+  /** When the block was made, not when the record was sent. */
+  timestamp: Date;
   events: RawEvent[];
 }
 
@@ -65,11 +65,16 @@ export async function readTransaction(
       if (receipt.execution_status !== "SUCCEEDED") {
         throw new VerificationError("Transaction did not succeed");
       }
-      const tx = await rpc(node, "starknet_getTransactionByHash", params);
+      // A transaction not yet in a block has just happened.
+      const block =
+        receipt.block_number === undefined
+          ? null
+          : await rpc(node, "starknet_getBlockWithTxHashes", {
+              block_id: { block_number: receipt.block_number },
+            });
       return {
         blockNumber: receipt.block_number ?? 0,
-        sender: BigInt(tx.sender_address ?? 0),
-        feeRaw: BigInt(receipt.actual_fee?.amount ?? 0),
+        timestamp: block ? new Date(block.timestamp * 1000) : new Date(),
         events: receipt.events ?? [],
       };
     } catch (error) {
@@ -80,40 +85,31 @@ export async function readTransaction(
   throw new VerificationError("Transaction not found on-chain", 503);
 }
 
-/** Did any of these contracts take part? */
-export function emittedBy(tx: ChainTx, contracts: Set<bigint>): boolean {
-  return tx.events.some((e) => contracts.has(BigInt(e.from_address)));
+/** Did this contract take part? */
+export function emittedBy(tx: ChainTx, contract: bigint): boolean {
+  return tx.events.some((e) => BigInt(e.from_address) === contract);
 }
 
 export function mentions(tx: ChainTx, address: bigint): boolean {
   return tx.events.some((e) => [...e.keys, ...e.data].some((v) => BigInt(v) === address));
 }
 
-export function involves(tx: ChainTx, user: bigint): boolean {
-  return tx.sender === user || mentions(tx, user);
-}
-
-/** Total of `token` that left ("out") or reached ("in") the user. */
-export function moved(
-  tx: ChainTx,
-  token: bigint,
-  user: bigint,
-  direction: "in" | "out",
-  feeToken?: bigint
-): bigint {
-  const amounts: bigint[] = [];
+/**
+ * What the user paid of `token` to these counterparties, less what they sent
+ * back (a refund). Negative means the user received it. Transfers with anyone
+ * else, such as the network fee, are not part of the action.
+ */
+export function paid(tx: ChainTx, token: bigint, user: bigint, counterparties: Set<bigint>): bigint {
+  let total = 0n;
   for (const e of tx.events) {
     if (BigInt(e.from_address) !== token || BigInt(e.keys[0] ?? 0) !== TRANSFER) continue;
     // Newer tokens index from/to in keys; older ones put everything in data.
     const fields = [...e.keys.slice(1), ...e.data].map((v) => BigInt(v));
     if (fields.length < 4) continue;
     const [from, to, low, high] = fields;
-    if ((direction === "out" ? from : to) === user) amounts.push(low + (high << 128n));
+    const amount = low + (high << 128n);
+    if (from === user && counterparties.has(to)) total += amount;
+    if (to === user && counterparties.has(from)) total -= amount;
   }
-  // The network fee is itself a transfer from the user; it is not part of a trade.
-  if (direction === "out" && feeToken === token) {
-    const fee = amounts.lastIndexOf(tx.feeRaw);
-    if (fee >= 0) amounts.splice(fee, 1);
-  }
-  return amounts.reduce((sum, a) => sum + a, 0n);
+  return total;
 }
