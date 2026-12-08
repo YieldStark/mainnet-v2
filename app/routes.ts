@@ -15,6 +15,8 @@ export default [
   route("api/v1/positions", "routes/api.v1.positions.ts"),
   route("api/v1/plan", "routes/api.v1.plan.ts"),
   route("api/mcp", "routes/api.mcp.ts"),
+  route("api/base/vaults", "routes/api.base.vaults.ts"),
+  route("base", "routes/base-layout.tsx", [index("routes/base.index.tsx")]),
   route("dashboard", "routes/dashboard-layout.tsx", [
     index("routes/dashboard.index.tsx"),
     route("bridge", "routes/dashboard.bridge.tsx"),

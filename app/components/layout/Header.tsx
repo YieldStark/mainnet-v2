@@ -8,6 +8,9 @@ import { WalletAccount, WalletAccountV6 } from 'starknet'
 import { useWalletStore } from '~/providers/wallet-store-provider'
 import { useNetworkStore } from '~/stores/network-store'
 import { rpcProviderOptions } from '~/lib/utils/rpcProvider'
+import { CHAINS, chainForPath } from '~/lib/chains'
+import ChainSwitcher from './ChainSwitcher'
+import BaseWalletButton from './BaseWalletButton'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -42,6 +45,7 @@ async function connectStarknetAccount(
 const Header = ({ onMenuClick }: HeaderProps) => {
   const location = useLocation()
   const pathname = location.pathname
+  const chain = chainForPath(pathname)
   const [isConnecting, setIsConnecting] = useState(false)
   const currentNetwork = useNetworkStore((state) => state.currentNetwork)
 
@@ -56,7 +60,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
   } = useWalletStore((state) => state)
 
   const navigationItems = [
-    { name: 'Dashboard', href: '/dashboard' },
+    { name: 'Dashboard', href: CHAINS[chain].home },
     { name: 'Docs', href: '/docs' },
     { name: 'Support', href: '/support' },
   ]
@@ -177,7 +181,10 @@ const Header = ({ onMenuClick }: HeaderProps) => {
           </nav>
 
           <div className="flex items-center space-x-3 lg:space-x-6">
-            {isConnected ? (
+            <ChainSwitcher current={chain} />
+            {chain === 'base' ? (
+              <BaseWalletButton />
+            ) : isConnected ? (
               <div className="flex items-center space-x-3">
                 {privacySupported && privacyMode && (
                   <span className="hidden md:inline-flex px-2 py-1 rounded-full text-xs font-medium bg-[#97FCE4]/15 text-[#97FCE4] border border-[#97FCE4]/30">

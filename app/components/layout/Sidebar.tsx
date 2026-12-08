@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
+import { chainForPath } from "~/lib/chains";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -11,7 +12,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const location = useLocation();
   const pathname = location.pathname;
 
-  const navigationItems = [
+  const starknetItems = [
     { name: "Overview", href: "/dashboard", icon: "/icons/overview.svg" },
     { name: "Swap", href: "/swap", icon: "/icons/swap-svgrepo-com.svg" },
     { name: "Bridge", href: "/dashboard/bridge", icon: "/icons/bridge.svg" },
@@ -22,6 +23,10 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
     { name: "Staking", href: "/dashboard/staking", icon: "/icons/staking.png" },
     { name: "Settings", href: "/dashboard/settings", icon: "/icons/settings.svg" },
   ];
+
+  // Only what exists on the chain being shown.
+  const baseItems = [{ name: "Earn", href: "/base", icon: "/icons/opportunities.svg" }];
+  const navigationItems = chainForPath(pathname) === "base" ? baseItems : starknetItems;
 
   const mobileFooterLinks = [
     { name: "Docs", href: "/docs" },
