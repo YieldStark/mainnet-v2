@@ -26,7 +26,6 @@ export interface VaultState {
   assets: bigint;
   maxDeposit: bigint;
   maxWithdraw: bigint;
-  maxRedeem: bigint;
 }
 
 function step(label: string, to: Address, data: Hex, suffix: Hex | undefined, value = 0n): Step {
@@ -85,8 +84,10 @@ export function planWithdraw(
   const { symbol, decimals } = vault.asset;
   if (state.shares === 0n) throw new Error("You have nothing in this vault.");
 
-  // Redeeming shares leaves no dust behind.
-  if (amount === "max" && state.maxRedeem >= state.shares) {
+  // Redeeming the shares leaves nothing behind. Do it whenever the vault can pay
+  // the whole position, give or take rounding. (Not by maxRedeem: MetaMorpho
+  // rounds that below the share balance even with cash to spare.)
+  if (amount === "max" && state.maxWithdraw + 2n >= state.assets) {
     const redeem = encodeFunctionData({
       abi: erc4626Abi,
       functionName: "redeem",

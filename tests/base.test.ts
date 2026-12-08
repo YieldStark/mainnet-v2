@@ -2,7 +2,8 @@ import { decodeFunctionData, erc20Abi, erc4626Abi, type Address } from "viem";
 import { Attribution } from "ox/erc8021";
 import { expect, test } from "vitest";
 import { BASE_VAULTS, WETH, builderSuffix } from "~/lib/base/config";
-import { PendingError, runSteps, type Chain } from "~/lib/base/execute";
+import { PendingError, isRunning, runSteps, type Chain } from "~/lib/base/execute";
+import { annualise } from "~/lib/base/yields";
 import { depositRoom, planDeposit, planUnwrap, planWithdraw, wethAbi, type Step, type VaultState } from "~/lib/base/plan";
 import { chainForPath } from "~/lib/chains";
 
@@ -18,7 +19,6 @@ const state = (over: Partial<VaultState> = {}): VaultState => ({
   assets: 0n,
   maxDeposit: 10n ** 30n,
   maxWithdraw: 0n,
-  maxRedeem: 0n,
   ...over,
 });
 
@@ -67,12 +67,13 @@ test("ETH is wrapped only for what is missing, keeping gas money back", () => {
 });
 
 test("withdraw all redeems shares; a short vault pays what it can", () => {
-  const full = state({ shares: 77n, assets: 90n, maxWithdraw: 90n, maxRedeem: 77n });
+  // What mainnet reports: able to pay the position, give or take a rounding unit.
+  const full = state({ shares: 77n, assets: 9_000_000n, maxWithdraw: 8_999_999n });
   expect(decode(planWithdraw(usdc, "max", ME, full, undefined)[0], erc4626Abi)).toMatchObject({
     functionName: "redeem",
     args: [77n, ME, ME],
   });
-  const short = state({ shares: 77n, assets: 9_000_000n, maxWithdraw: 4_000_000n, maxRedeem: 30n });
+  const short = state({ shares: 77n, assets: 9_000_000n, maxWithdraw: 4_000_000n });
   expect(decode(planWithdraw(usdc, "max", ME, short, undefined)[0], erc4626Abi)).toMatchObject({
     functionName: "withdraw",
     args: [4_000_000n, ME, ME],
@@ -83,7 +84,7 @@ test("withdraw all redeems shares; a short vault pays what it can", () => {
 
 test("every transaction carries the Builder Code once one is set", () => {
   const suffix = builderSuffix("bc_test123")!;
-  const full = state({ walletAsset: 0n, shares: 5n, maxRedeem: 5n, maxWithdraw: 5n });
+  const full = state({ walletAsset: 0n, shares: 5n, assets: 5n, maxWithdraw: 5n });
   const all = [
     ...planDeposit(eth, "0.1", ME, full, suffix),
     ...planWithdraw(eth, "max", ME, full, suffix),
@@ -109,6 +110,7 @@ function fakeChain(over: Partial<Chain> = {}) {
       log.push("confirmed");
       return hash;
     },
+    settled: async () => true,
     ...over,
   };
   return { chain, log };
@@ -145,6 +147,41 @@ test("nothing more is signed after a failure or an unconfirmed step", async () =
   });
   await expect(runSteps(ME, steps, () => {}, slow.chain, 0)).rejects.toBeInstanceOf(PendingError);
   expect(slow.log.filter((l) => l.startsWith("send"))).toEqual(["send Approve 1 USDC"]);
+});
+
+test("a second run is refused while one is in progress", async () => {
+  let release!: () => void;
+  const held = fakeChain({ confirm: (hash) => new Promise((resolve) => (release = () => resolve(hash))) });
+  const one = steps.slice(1);
+  const first = runSteps(ME, one, () => {}, held.chain, 0);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(isRunning()).toBe(true);
+  await expect(runSteps(ME, one, () => {}, fakeChain().chain, 0)).rejects.toThrow(/still in progress/);
+  release();
+  await first;
+  expect(isRunning()).toBe(false);
+});
+
+test("nothing new is signed while an earlier transaction is unconfirmed", async () => {
+  const other: Address = "0x2222222222222222222222222222222222222222";
+  const slow = fakeChain({
+    confirm: async (hash) => {
+      throw new PendingError(hash);
+    },
+  });
+  await expect(runSteps(other, steps, () => {}, slow.chain, 0)).rejects.toBeInstanceOf(PendingError);
+  const again = fakeChain({ settled: async () => false });
+  await expect(runSteps(other, steps, () => {}, again.chain, 0)).rejects.toBeInstanceOf(PendingError);
+  expect(again.log).toEqual([]);
+  const later = fakeChain();
+  await runSteps(other, steps, () => {}, later.chain, 0);
+  expect(later.log).toContain("send Deposit 1 USDC");
+});
+
+test("a week of share-price growth becomes an annual rate", () => {
+  expect(annualise(1_001n, 1_000n, 7 * 86_400)).toBeCloseTo(1.001 ** (365 / 7) - 1, 10);
+  expect(annualise(1_001n, 1_000n, 3_600)).toBeNull();
+  expect(annualise(1_001n, 0n, 7 * 86_400)).toBeNull();
 });
 
 test("the address bar decides which chain is shown", () => {

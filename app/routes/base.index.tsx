@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { Address, PublicClient } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
 import { fromRaw } from "~/lib/agent/amount";
 import { BASE_VAULTS, base, type BaseVault } from "~/lib/base/config";
-import { PendingError, runSteps } from "~/lib/base/execute";
+import { PendingError, isRunning, runSteps, subscribe } from "~/lib/base/execute";
 import { depositRoom, planDeposit, planUnwrap, planWithdraw, type Step, type VaultState } from "~/lib/base/plan";
 import { readVaultState } from "~/lib/base/read";
 import type { VaultYield } from "~/lib/base/yields";
@@ -64,15 +64,11 @@ async function perform(account: Address, plan: () => Promise<Step[]>): Promise<b
   }
 }
 
-interface VaultCardProps {
-  vault: BaseVault;
-  info?: VaultYield;
-  /** One action at a time across the page. */
-  busy: boolean;
-  setBusy: (busy: boolean) => void;
-}
-
-function VaultCard({ vault, info, busy, setBusy }: VaultCardProps) {
+function VaultCard({ vault, info }: { vault: BaseVault; info?: VaultYield }) {
+  // One action at a time, including one started before the page was left.
+  const running = useSyncExternalStore(subscribe, isRunning, () => false);
+  const [starting, setStarting] = useState(false);
+  const busy = running || starting;
   const { address } = useAccount();
   const client = usePublicClient({ chainId: base.id }) as PublicClient;
   const [amount, setAmount] = useState("");
@@ -88,19 +84,22 @@ function VaultCard({ vault, info, busy, setBusy }: VaultCardProps) {
 
   const act = async (build: (fresh: VaultState) => Step[]) => {
     if (!address) return;
-    setBusy(true);
+    setStarting(true);
     try {
       if (await perform(address, async () => build(await readVaultState(client, vault, address)))) {
         setAmount("");
       }
       await state.refetch();
     } finally {
-      setBusy(false);
+      setStarting(false);
     }
   };
 
   const apy = info?.apy == null ? "—" : `${(info.apy * 100).toFixed(2)}%`;
-  const tvl = info?.tvlUsd == null ? "—" : `$${(info.tvlUsd / 1e6).toFixed(1)}M`;
+  const tvl =
+    info?.tvl == null
+      ? "—"
+      : `${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(info.tvl)} ${symbol}`;
   const ready = Boolean(position) && !busy;
   const holds = Boolean(position && position.shares > 0n);
   const button = "flex-1 px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed";
@@ -124,7 +123,7 @@ function VaultCard({ vault, info, busy, setBusy }: VaultCardProps) {
         </div>
         <div className="text-right">
           <div className="text-[#97FCE4] text-xl font-semibold">{apy}</div>
-          <div className="text-xs text-gray-400">net APY · TVL {tvl}</div>
+          <div className="text-xs text-gray-400">7-day APY · TVL {tvl}</div>
         </div>
       </div>
 
@@ -196,7 +195,6 @@ function VaultCard({ vault, info, busy, setBusy }: VaultCardProps) {
 
 export default function BaseEarnPage() {
   const { isConnected } = useAccount();
-  const [busy, setBusy] = useState(false);
   const yields = useQuery({ queryKey: ["base-yields"], queryFn: fetchYields, refetchInterval: 60_000 });
 
   return (
@@ -212,7 +210,8 @@ export default function BaseEarnPage() {
       </div>
       <div className="rounded-xl border border-yellow-600/40 bg-yellow-600/10 text-yellow-200 text-sm p-4">
         Yields change and are not guaranteed. A vault lends your money out: a contract fault or a bad loan can lose some
-        of it, and withdrawals can wait while the vault has little cash free.
+        of it, and withdrawals can wait while the vault has little cash free. APY is what the vault paid over the last
+        week, after its fee; token rewards are not included.
       </div>
       {!isConnected && (
         <p className="text-sm text-gray-300">Connect an Ethereum wallet to deposit or see your position.</p>
@@ -220,7 +219,7 @@ export default function BaseEarnPage() {
       {yields.isError && <p className="text-sm text-gray-400">Yield figures are unavailable right now.</p>}
       <div className="grid gap-4 xl:grid-cols-2">
         {BASE_VAULTS.map((vault) => (
-          <VaultCard key={vault.id} vault={vault} info={yields.data?.[vault.id]} busy={busy} setBusy={setBusy} />
+          <VaultCard key={vault.id} vault={vault} info={yields.data?.[vault.id]} />
         ))}
       </div>
     </div>

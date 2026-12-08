@@ -6,7 +6,7 @@ import { base } from "wagmi/chains";
 
 export { base };
 
-const RPC_URLS = [
+export const RPC_URLS = [
   import.meta.env.VITE_BASE_RPC_URL as string | undefined,
   "https://base-rpc.publicnode.com",
   "https://base.drpc.org",

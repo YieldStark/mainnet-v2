@@ -1,5 +1,5 @@
 import type { Address, Hex } from "viem";
-import { getPublicClient, sendTransaction, switchChain } from "wagmi/actions";
+import { getAccount, getPublicClient, sendTransaction, switchChain } from "wagmi/actions";
 import { base, wagmiConfig } from "./config";
 import type { Step } from "./plan";
 
@@ -15,6 +15,8 @@ export interface Chain {
   send: (account: Address, step: Step) => Promise<Hex>;
   /** Resolves with the hash that confirmed, which differs after a speed-up. */
   confirm: (hash: Hex) => Promise<Hex>;
+  /** Whether an earlier transaction has landed, successfully or not. */
+  settled: (hash: Hex) => Promise<boolean>;
 }
 
 export const walletChain: Chain = {
@@ -28,7 +30,10 @@ export const walletChain: Chain = {
   },
   async send(account, step) {
     await switchChain(wagmiConfig, { chainId: base.id });
-    // Naming the account makes a wallet that has since switched refuse.
+    // A wallet will still sign for an account it is no longer showing, so check.
+    if (getAccount(wagmiConfig).address !== account) {
+      throw new Error("Your wallet account changed. Nothing more was sent.");
+    }
     return sendTransaction(wagmiConfig, {
       account,
       chainId: base.id,
@@ -60,7 +65,33 @@ export const walletChain: Chain = {
     if (receipt.status !== "success") throw new Error("The transaction failed on Base.");
     return receipt.transactionHash;
   },
+  async settled(hash) {
+    try {
+      await getPublicClient(wagmiConfig, { chainId: base.id })!.getTransactionReceipt({ hash });
+      return true;
+    } catch {
+      return false;
+    }
+  },
 };
+
+// Kept outside the page: a run carries on if the user navigates away, so the
+// page that comes back must still see it.
+let running = false;
+const listeners = new Set<() => void>();
+const unconfirmed = new Map<Address, { hash: Hex; at: number }>();
+/** A transaction replaced or dropped never gets a receipt; stop waiting then. */
+const GIVE_UP_MS = 10 * 60_000;
+
+export const isRunning = () => running;
+export function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+function setRunning(value: boolean) {
+  running = value;
+  listeners.forEach((listener) => listener());
+}
 
 /** A node may not have seen the previous step yet, so try a few times. */
 async function check(chain: Chain, account: Address, step: Step, delayMs: number) {
@@ -85,11 +116,28 @@ export async function runSteps(
   chain: Chain = walletChain,
   delayMs = 1_500
 ): Promise<Hex> {
-  let hash: Hex = "0x";
-  for (const [index, step] of steps.entries()) {
-    onStep(step, index);
-    await check(chain, account, step, delayMs);
-    hash = await chain.confirm(await chain.send(account, step));
+  if (running) throw new Error("Another transaction is still in progress.");
+  setRunning(true);
+  try {
+    const earlier = unconfirmed.get(account);
+    if (earlier && Date.now() - earlier.at < GIVE_UP_MS && !(await chain.settled(earlier.hash))) {
+      throw new PendingError(earlier.hash);
+    }
+    unconfirmed.delete(account);
+
+    let hash: Hex = "0x";
+    for (const [index, step] of steps.entries()) {
+      onStep(step, index);
+      await check(chain, account, step, delayMs);
+      hash = await chain.confirm(await chain.send(account, step));
+    }
+    return hash;
+  } catch (error) {
+    if (error instanceof PendingError && !unconfirmed.has(account)) {
+      unconfirmed.set(account, { hash: error.hash, at: Date.now() });
+    }
+    throw error;
+  } finally {
+    setRunning(false);
   }
-  return hash;
 }

@@ -8,6 +8,9 @@ The header dropdown switches between Starknet (`/dashboard`) and Base (`/base`).
 - Deposit and withdraw in three Morpho V1 vaults: two USDC, one WETH
 - Exact token approvals, a simulation before each signature, per-wallet limits
 
+APY is the vault share price growth over the last 7 days, read on-chain: after
+fees, without token rewards.
+
 The limits are enforced by this page only. A user can still call a vault directly.
 
 ## Configuration
