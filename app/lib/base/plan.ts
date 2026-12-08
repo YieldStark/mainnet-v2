@@ -87,7 +87,8 @@ export function planWithdraw(
   // Redeeming the shares leaves nothing behind. Do it whenever the vault can pay
   // the whole position, give or take rounding. (Not by maxRedeem: MetaMorpho
   // rounds that below the share balance even with cash to spare.)
-  if (amount === "max" && state.maxWithdraw + 2n >= state.assets) {
+  const rounding = state.assets / 1_000_000n + 2n;
+  if (amount === "max" && state.maxWithdraw + rounding >= state.assets) {
     const redeem = encodeFunctionData({
       abi: erc4626Abi,
       functionName: "redeem",

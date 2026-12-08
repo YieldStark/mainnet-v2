@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { Address, PublicClient } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
@@ -72,6 +72,7 @@ function VaultCard({ vault, info }: { vault: BaseVault; info?: VaultYield }) {
   const { address } = useAccount();
   const client = usePublicClient({ chainId: base.id }) as PublicClient;
   const [amount, setAmount] = useState("");
+  const queries = useQueryClient();
   const { symbol, decimals } = vault.asset;
 
   const state = useQuery({
@@ -89,7 +90,8 @@ function VaultCard({ vault, info }: { vault: BaseVault; info?: VaultYield }) {
       if (await perform(address, async () => build(await readVaultState(client, vault, address)))) {
         setAmount("");
       }
-      await state.refetch();
+      // Every card: vaults of the same asset share the wallet balance.
+      await queries.invalidateQueries({ queryKey: ["base-vault"] });
     } finally {
       setStarting(false);
     }

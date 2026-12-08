@@ -79,6 +79,9 @@ test("withdraw all redeems shares; a short vault pays what it can", () => {
     args: [4_000_000n, ME, ME],
   });
   expect(() => planWithdraw(usdc, "5", ME, short, undefined)).toThrow(/up to 4 USDC/);
+  // 0.01 WETH, short by a second's interest: still everything.
+  const accrued = state({ shares: 77n, assets: 10n ** 16n + 5_000_000_000n, maxWithdraw: 10n ** 16n });
+  expect(decode(planWithdraw(eth, "max", ME, accrued, undefined)[0], erc4626Abi).functionName).toBe("redeem");
   expect(() => planWithdraw(usdc, "1", ME, state(), undefined)).toThrow(/nothing/);
 });
 
